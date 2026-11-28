@@ -1,0 +1,15 @@
+.build/
+DerivedData/
+*.xcodeproj
+xcuserdata/
+.DS_Store
+.superpowers/
+.swiftpm/
+data/
+tools/stt-compare/.build/
+
+# Local signing settings (team ID, bundle prefix)
+Config/Signing.xcconfig
+
+# Personal notes and planning docs, kept off GitHub
+private/

@@ -1,0 +1,9 @@
+// Copy this file to Config/Signing.xcconfig and fill in your own values.
+// Config/Signing.xcconfig is git-ignored, so your team ID stays on your Mac.
+
+// Your Apple Developer team ID (Xcode: Settings > Accounts > your team).
+DEVELOPMENT_TEAM = ABCDE12345
+
+// A reverse-domain prefix you own. Bundle IDs become <prefix>.dictate, <prefix>.dictate.keyboard
+// and so on, and the shared app group becomes group.<prefix>.dictate.
+BUNDLE_PREFIX = com.example

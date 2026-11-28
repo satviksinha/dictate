@@ -1,0 +1,653 @@
+import DictationCore
+import UIKit
+
+/// The Dictate keyboard: ordinary typing keys with a microphone in the bar above them.
+/// It cannot record by itself (iOS keeps the microphone from keyboards), so it asks the app,
+/// which listens in the background, and types what comes back after tidying it up here.
+final class KeyboardViewController: UIInputViewController {
+    private enum Mode: Equatable {
+        case idle
+        /// The app is being opened to turn listening on.
+        case opening
+        /// Start was sent; waiting for the app to say it is recording.
+        case waitingToRecord
+        case recording
+        /// Stop was sent; waiting for the whole transcript.
+        case finishing
+        case cleaning
+        case notice(String)
+    }
+
+    private var mode: Mode = .idle { didSet { modeSince = .now; render() } }
+    private var modeSince = Date.now
+    /// The id of the start command this keyboard last sent. Only states answering it count.
+    private var turn: UUID?
+    private var link: KeyboardLink? { DictateLink.link }
+    /// The shared folder needs Full Access on a phone. The simulator does not enforce that and
+    /// offers no way to grant it from outside, so there the check is skipped.
+    private var canReachApp: Bool {
+        #if targetEnvironment(simulator)
+            true
+        #else
+            hasFullAccess
+        #endif
+    }
+    private var observer: DarwinObserver?
+    private var timer: Timer?
+    private let memory = UserDefaults(suiteName: DictateLink.group)
+    private var cleaning: Task<Void, Never>?
+    /// True right after a suggestion was picked, which adds a space: punctuation typed next
+    /// goes before that space.
+    private var autoSpace = false
+    private var lastKeyWasSpace = false
+
+    private let keyPad = KeyPad()
+    private let panel = UIView()
+    private let preview = UILabel()
+    private let status = UILabel()
+    private let source = UILabel()
+    private let waveform = Waveform()
+    private let spinner = UIActivityIndicatorView(style: .medium)
+    private var levelTimer: Timer?
+    private let message = UILabel()
+    private let suggestionRow = UIStackView()
+    private let mic = UIButton(type: .custom)
+    private let done = UIButton(type: .custom)
+    private let globe = UIButton(type: .system)
+    private let undo = UIButton(type: .system)
+    private let cancel = UIButton(type: .system)
+    /// The last text typed and the transcript it was tidied from, while the two can be swapped.
+    private var swappable: (typed: String, raw: String)? { didSet { render() } }
+
+    private static let accent = UIColor(red: 1.0, green: 0.54, blue: 0.24, alpha: 1)
+
+    // MARK: Lifecycle
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        buildLayout()
+        render()
+    }
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        observer = DarwinObserver(DictateLink.stateChanged) { [weak self] in
+            Task { @MainActor in self?.refresh() }
+        }
+        timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.refresh() }
+        }
+        globe.isHidden = !needsInputModeSwitchKey
+        if mode == .opening { mode = .idle }
+        // A recording with no keyboard driving it (this one was restarted mid-dictation):
+        // end it. The app keeps what was said.
+        if mode == .idle, let state = link?.readState(), state.phase == .recording, state.isListening(now: .now) {
+            send(.stop)
+        }
+        refresh()
+        updateTyping()
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        observer = nil
+        timer?.invalidate()
+        timer = nil
+        keyPad.stopRepeatingDelete()
+        levelTimer?.invalidate()
+        levelTimer = nil
+        // Nobody is looking at the keyboard any more: do not leave a recording running.
+        // The app saves what was said.
+        if mode == .recording || mode == .waitingToRecord || mode == .finishing {
+            send(.stop)
+            mode = .idle
+        }
+    }
+
+    // MARK: Actions
+
+    private func micTapped() {
+        guard canReachApp, let link else {
+            mode = .notice("Turn on Allow Full Access for Dictate in Settings, General, Keyboard, Keyboards.")
+            return
+        }
+        switch mode {
+        case .recording:
+            send(.stop)
+            mode = .finishing
+        case .idle, .notice, .opening:
+            if link.readState()?.isListening(now: .now) == true {
+                start()
+            } else {
+                try? link.requestStart(at: .now)
+                mode = open(DictateLink.listenURL) ? .opening : .notice("Open the Dictate app once, then come back and tap again.")
+            }
+        case .waitingToRecord, .finishing, .cleaning:
+            break
+        }
+    }
+
+    private func cancelTapped() {
+        switch mode {
+        case .waitingToRecord, .recording, .finishing:
+            send(.cancel)
+            turn = nil
+            mode = .idle
+        case .cleaning:
+            // The words stay saved in the app; nothing is typed here.
+            cleaning?.cancel()
+            cleaning = nil
+            mode = .idle
+        default:
+            break
+        }
+    }
+
+    private func start() {
+        swappable = nil
+        link?.clearStartRequest()
+        try? link?.keyboardSeen(at: .now)
+        turn = send(.start)
+        preview.text = ""
+        mode = .waitingToRecord
+    }
+
+    @discardableResult
+    private func send(_ kind: LinkCommand.Kind) -> UUID {
+        let command = LinkCommand(kind: kind, sentAt: .now)
+        try? link?.send(command)
+        DictateLink.post(DictateLink.commandSent)
+        return command.id
+    }
+
+    /// Gives up on the current dictation. Always tells the app to stop, so a recording is never
+    /// left running with nobody watching it.
+    private func abandon(_ message: String) {
+        send(.stop)
+        mode = .notice(message)
+    }
+
+    /// Reads what the app last said and moves on accordingly. Called on every change the app
+    /// announces, and twice a second so a silent app is noticed.
+    private func refresh() {
+        guard let link else { return }
+        let now = Date.now
+        let latest = link.readState()
+        let listening = latest?.isListening(now: now) == true
+        let waited = now.timeIntervalSince(modeSince)
+        // What the app says about the dictation this keyboard started. Anything else in the
+        // file is left over from an earlier one.
+        let state = latest?.turn == turn ? latest : nil
+        if mode == .waitingToRecord || mode == .recording { try? link.keyboardSeen(at: now) }
+
+        switch mode {
+        case .idle, .notice:
+            // Back from opening the app: carry out the tap that sent us there.
+            if listening, link.startRequested(now: now) { start() } else { renderStatus(listening: listening) }
+        case .opening:
+            // The user is on their way to the app. The first moments are the switch itself, so
+            // nothing starts then. After that, a listening app means they are back.
+            if waited > 1.5, listening, link.startRequested(now: now) {
+                start()
+            } else if waited > 6, !listening {
+                link.clearStartRequest()
+                mode = .notice("Open the Dictate app once, then come back and tap again.")
+            }
+        case .waitingToRecord:
+            if state?.phase == .recording {
+                mode = .recording
+            } else if state?.phase == .failed {
+                mode = .notice(state?.message ?? "Couldn't start recording.")
+            } else if state?.phase == .finished {
+                mode = .finishing
+                refresh()
+            } else if waited > 4 {
+                abandon("Dictate didn't answer. Tap to try again.")
+            }
+        case .recording:
+            guard let state, listening || state.phase == .finished else {
+                abandon("Listening stopped. What you said is saved in Dictate.")
+                return
+            }
+            switch state.phase {
+            case .recording:
+                preview.text = state.text
+                if let microphone = state.microphone { source.text = microphone }
+            case .finished, .failed: mode = .finishing; refresh()
+            case .idle: break
+            }
+        case .finishing:
+            if let state, state.phase == .finished {
+                if state.text.isEmpty {
+                    mode = .notice("Didn't catch anything.")
+                } else if let id = state.dictationID, id.uuidString != memory?.string(forKey: "lastTyped") {
+                    finish(raw: state.text, id: id)
+                }
+            } else if state?.phase == .failed {
+                mode = .notice(state?.message ?? "Couldn't hear that. Try again.")
+            } else if waited > 8 {
+                abandon("Dictate didn't answer. What you said is saved in the app.")
+            }
+        case .cleaning:
+            break
+        }
+    }
+
+    /// Tidies the transcript with Apple's model, which runs inside iOS and so works from a
+    /// keyboard, then types the result. If the tidy-up fails or is rejected, the transcript is typed.
+    private func finish(raw: String, id: UUID) {
+        memory?.set(id.uuidString, forKey: "lastTyped")
+        preview.text = raw
+        mode = .cleaning
+        cleaning = Task { @MainActor in
+            let started = Date.now
+            var result = CleanupResult(text: raw, status: .uncleaned, rejections: [])
+            if AppleCleaner.isAvailable {
+                result = await CleanupPipeline(cleaner: AppleCleaner(), chunkTimeout: .seconds(8), guardLevel: .strict).run(raw) {
+                    [weak self] partial in
+                    Task { @MainActor in
+                        guard let self, self.mode == .cleaning else { return }
+                        self.preview.text = partial
+                    }
+                }
+            }
+            guard !Task.isCancelled, mode == .cleaning else { return }
+            cleaning = nil
+            let typed = type(result.text)
+            swappable = result.text == raw ? nil : (typed, raw)
+            try? link?.writeResult(
+                LinkResult(
+                    dictationID: id, run: result, cleanerName: AppleCleaner.isAvailable ? "apple" : nil,
+                    seconds: Date.now.timeIntervalSince(started)))
+            mode = .idle
+            updateTyping()
+        }
+    }
+
+    /// Types the text, with a space first when it would otherwise run into the previous word.
+    /// Returns exactly what was inserted.
+    @discardableResult
+    private func type(_ text: String) -> String {
+        let proxy = textDocumentProxy
+        var text = text
+        if let last = proxy.documentContextBeforeInput?.last, !last.isWhitespace { text = " " + text }
+        proxy.insertText(text)
+        return text
+    }
+
+    /// Swaps the tidied text just typed for the exact words that were said. Only while the
+    /// tidied text is still the last thing in the box.
+    private func useOriginal() {
+        guard let swap = swappable else { return }
+        swappable = nil
+        let proxy = textDocumentProxy
+        guard proxy.documentContextBeforeInput?.hasSuffix(swap.typed) == true else { return }
+        for _ in swap.typed { proxy.deleteBackward() }
+        proxy.insertText((swap.typed.hasPrefix(" ") ? " " : "") + swap.raw)
+    }
+
+    /// Opens the app. A keyboard has no supported way to do this, so it reaches the hosting
+    /// process's application object through the responder chain, as other dictation keyboards do.
+    private func open(_ url: URL) -> Bool {
+        let selector = NSSelectorFromString("openURL:options:completionHandler:")
+        var responder: UIResponder? = self
+        while let current = responder {
+            if current.responds(to: selector), NSStringFromClass(Swift.type(of: current)).contains("Application") {
+                typealias Open = @convention(c) (AnyObject, Selector, NSURL, NSDictionary, AnyObject?) -> Void
+                let implementation = unsafeBitCast(current.method(for: selector), to: Open.self)
+                implementation(current, selector, url as NSURL, NSDictionary(), nil)
+                return true
+            }
+            responder = current.next
+        }
+        return false
+    }
+
+    // MARK: Typing
+
+    override func textDidChange(_ textInput: UITextInput?) {
+        super.textDidChange(textInput)
+        updateTyping()
+    }
+
+    private func handle(_ key: KeyPad.Key) {
+        swappable = nil
+        if case .notice = mode { mode = .idle }
+        let proxy = textDocumentProxy
+        let before = proxy.documentContextBeforeInput
+        switch key {
+        case .character(let character):
+            if autoSpace, ".,?!:;".contains(character), before?.last == " " { proxy.deleteBackward() }
+            let upper = keyPad.face == .letters && keyPad.shift != .off
+            proxy.insertText(upper ? character.uppercased() : character)
+            if keyPad.shift == .once { keyPad.shift = .off }
+            if keyPad.face != .letters, character == "'" { keyPad.face = .letters }
+        case .space:
+            if lastKeyWasSpace, TypingRules.doubleSpaceMakesFullStop(before: before) {
+                proxy.deleteBackward()
+                proxy.insertText(". ")
+            } else {
+                proxy.insertText(" ")
+            }
+            if keyPad.face != .letters { keyPad.face = .letters }
+        case .ret:
+            proxy.insertText("\n")
+        case .delete:
+            proxy.deleteBackward()
+        case .shift, .face:
+            break
+        }
+        lastKeyWasSpace = key == .space
+        autoSpace = false
+        updateTyping()
+    }
+
+    /// Sets shift for the start of a sentence and refreshes the suggestions.
+    private func updateTyping() {
+        let proxy = textDocumentProxy
+        let before = proxy.documentContextBeforeInput
+        if keyPad.shift != .locked {
+            let wantsCapital: Bool
+            switch proxy.autocapitalizationType {
+            case .some(.none): wantsCapital = false
+            case .some(.words): wantsCapital = before?.last.map { $0.isWhitespace } ?? true
+            case .some(.allCharacters): wantsCapital = true
+            default: wantsCapital = TypingRules.startsSentence(before: before)
+            }
+            keyPad.shift = wantsCapital ? .once : .off
+        }
+        showSuggestions(for: TypingRules.currentWord(before: before))
+        render()
+    }
+
+    private func showSuggestions(for word: String) {
+        suggestionRow.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        guard !word.isEmpty, mode == .idle else { return }
+        let checker = UITextChecker()
+        let range = NSRange(location: 0, length: (word as NSString).length)
+        let language = "en_US"
+        var found: [String] = []
+        let misspelled = checker.rangeOfMisspelledWord(
+            in: word, range: range, startingAt: 0, wrap: false, language: language).location != NSNotFound
+        if misspelled { found += checker.guesses(forWordRange: range, in: word, language: language) ?? [] }
+        found += checker.completions(forPartialWordRange: range, in: word, language: language) ?? []
+        var seen = Set([word.lowercased()])
+        let capital = word.first?.isUppercase == true
+        let picks = found.compactMap { candidate -> String? in
+            guard seen.insert(candidate.lowercased()).inserted else { return nil }
+            return capital ? candidate.prefix(1).uppercased() + candidate.dropFirst() : candidate
+        }.prefix(3)
+        for pick in picks {
+            let button = UIButton(type: .system)
+            button.setTitle(pick, for: .normal)
+            button.titleLabel?.font = .systemFont(ofSize: 17)
+            button.titleLabel?.lineBreakMode = .byTruncatingTail
+            button.tintColor = .label
+            button.addAction(UIAction { [weak self] _ in self?.use(pick, replacing: word) }, for: .touchUpInside)
+            suggestionRow.addArrangedSubview(button)
+        }
+    }
+
+    private func use(_ suggestion: String, replacing word: String) {
+        let proxy = textDocumentProxy
+        guard TypingRules.currentWord(before: proxy.documentContextBeforeInput) == word else { return }
+        for _ in word { proxy.deleteBackward() }
+        proxy.insertText(suggestion + " ")
+        autoSpace = true
+        lastKeyWasSpace = false
+        UIDevice.current.playInputClick()
+        updateTyping()
+    }
+
+    // MARK: Views
+
+    private var isBusy: Bool {
+        switch mode {
+        case .waitingToRecord, .recording, .finishing, .cleaning: true
+        default: false
+        }
+    }
+
+    private func render() {
+        let busy = isBusy
+        keyPad.isHidden = busy
+        panel.isHidden = !busy
+        mic.isHidden = busy
+        done.isHidden = !busy
+        cancel.isHidden = !busy
+        undo.isHidden = busy || swappable == nil
+        done.isEnabled = mode == .recording || mode == .waitingToRecord
+        let working = mode == .finishing || mode == .cleaning
+        done.configuration?.image = working ? nil : UIImage(systemName: "checkmark")
+        done.alpha = working ? 0.6 : 1
+        working ? spinner.startAnimating() : spinner.stopAnimating()
+        waveform.isWaiting = mode != .recording
+        source.isHidden = mode != .recording
+        if mode == .recording, levelTimer == nil {
+            levelTimer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self, let link = self.link else { return }
+                    self.waveform.level = link.readLevel()
+                }
+            }
+        } else if mode != .recording {
+            levelTimer?.invalidate()
+            levelTimer = nil
+            waveform.level = 0
+        }
+
+        var note: String?
+        switch mode {
+        case .idle:
+            if !canReachApp {
+                note = "Allow Full Access to dictate."
+            } else if swappable != nil {
+                note = "↶ puts back your exact words"
+            } else if (textDocumentProxy.documentContextBeforeInput ?? "").isEmpty,
+                (textDocumentProxy.documentContextAfterInput ?? "").isEmpty
+            {
+                note = "Tap the mic to speak →"
+            }
+        case .opening: note = "Opening Dictate. Come back here when it says listening."
+        case .notice(let text): note = text
+        case .waitingToRecord: status.text = "Starting"
+        case .recording: status.text = "Listening"
+        case .finishing: status.text = "Finishing"
+        case .cleaning: status.text = "Tidying up"
+        }
+        if busy {
+            message.isHidden = true
+            suggestionRow.isHidden = true
+        } else {
+            message.text = note
+            message.isHidden = note == nil
+            suggestionRow.isHidden = note != nil
+        }
+    }
+
+    private func renderStatus(listening: Bool) {
+        render()
+    }
+
+    private func barButton(_ symbol: String, label: String, action: @escaping () -> Void) -> UIButton {
+        let button = UIButton(type: .system, primaryAction: UIAction { _ in action() })
+        button.setImage(
+            UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .medium)),
+            for: .normal)
+        button.tintColor = .label
+        button.accessibilityLabel = label
+        return button
+    }
+
+    private func roundButton(_ button: UIButton, symbol: String, label: String, action: @escaping () -> Void) {
+        var configuration = UIButton.Configuration.filled()
+        configuration.cornerStyle = .capsule
+        configuration.baseBackgroundColor = Self.accent
+        configuration.baseForegroundColor = .black
+        configuration.image = UIImage(systemName: symbol)
+        configuration.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 19, weight: .medium)
+        configuration.contentInsets = .zero
+        button.configuration = configuration
+        button.accessibilityLabel = label
+        button.addAction(UIAction { _ in action() }, for: .touchUpInside)
+    }
+
+    private func buildLayout() {
+        // Top bar.
+        globe.setImage(UIImage(systemName: "globe"), for: .normal)
+        globe.tintColor = .label
+        globe.accessibilityLabel = "Next keyboard"
+        globe.addTarget(self, action: #selector(handleInputModeList(from:with:)), for: .allTouchEvents)
+        globe.isHidden = true
+
+        let undoButton = barButton("arrow.uturn.backward", label: "Use my exact words") { [weak self] in self?.useOriginal() }
+        undo.setImage(undoButton.image(for: .normal), for: .normal)
+        undo.tintColor = .label
+        undo.accessibilityLabel = undoButton.accessibilityLabel
+        undo.addAction(UIAction { [weak self] _ in self?.useOriginal() }, for: .touchUpInside)
+
+        var cancelLook = UIButton.Configuration.filled()
+        cancelLook.cornerStyle = .capsule
+        cancelLook.baseBackgroundColor = .systemGray3
+        cancelLook.baseForegroundColor = .label
+        cancelLook.image = UIImage(systemName: "xmark")
+        cancelLook.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold)
+        cancelLook.contentInsets = .zero
+        cancel.configuration = cancelLook
+        cancel.translatesAutoresizingMaskIntoConstraints = false
+        cancel.widthAnchor.constraint(equalToConstant: 40).isActive = true
+        cancel.heightAnchor.constraint(equalToConstant: 40).isActive = true
+        cancel.accessibilityLabel = "Cancel dictation"
+        cancel.addAction(UIAction { [weak self] _ in self?.cancelTapped() }, for: .touchUpInside)
+
+        roundButton(mic, symbol: "mic.fill", label: "Start dictation") { [weak self] in self?.micTapped() }
+        mic.accessibilityIdentifier = "dictateMic"
+        roundButton(done, symbol: "checkmark", label: "Finish dictation") { [weak self] in self?.micTapped() }
+
+        suggestionRow.axis = .horizontal
+        suggestionRow.distribution = .fillEqually
+        suggestionRow.spacing = 4
+
+        message.font = .preferredFont(forTextStyle: .footnote)
+        message.textColor = .secondaryLabel
+        message.textAlignment = .center
+        message.numberOfLines = 2
+        message.adjustsFontSizeToFitWidth = true
+
+        let leading = UIStackView(arrangedSubviews: [globe, undo, cancel])
+        leading.spacing = 4
+        let middle = UIView()
+        for view in [suggestionRow, message] as [UIView] {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            middle.addSubview(view)
+            NSLayoutConstraint.activate([
+                view.leadingAnchor.constraint(equalTo: middle.leadingAnchor),
+                view.trailingAnchor.constraint(equalTo: middle.trailingAnchor),
+                view.topAnchor.constraint(equalTo: middle.topAnchor),
+                view.bottomAnchor.constraint(equalTo: middle.bottomAnchor),
+            ])
+        }
+        let trailing = UIView()
+        for button in [mic, done] {
+            button.translatesAutoresizingMaskIntoConstraints = false
+            trailing.addSubview(button)
+            NSLayoutConstraint.activate([
+                button.centerXAnchor.constraint(equalTo: trailing.centerXAnchor),
+                button.centerYAnchor.constraint(equalTo: trailing.centerYAnchor),
+                button.widthAnchor.constraint(equalToConstant: 40),
+                button.heightAnchor.constraint(equalToConstant: 40),
+            ])
+        }
+        leading.setContentHuggingPriority(.required, for: .horizontal)
+        middle.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        middle.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        let bar = UIStackView(arrangedSubviews: [leading, middle, trailing])
+        bar.spacing = 6
+        bar.alignment = .fill
+
+        // Recording panel, shown in place of the keys.
+        // Like Wispr: the waveform, then "Listening" and the microphone's name, centred.
+        // The words heard so far sit below, quiet, so the speaker can glance at them.
+        status.font = .systemFont(ofSize: 16, weight: .medium)
+        status.textColor = .label
+        status.textAlignment = .center
+        source.font = .systemFont(ofSize: 14)
+        source.textColor = .secondaryLabel
+        source.textAlignment = .center
+        source.text = "iPhone Microphone"
+        preview.numberOfLines = 2
+        preview.lineBreakMode = .byTruncatingHead
+        preview.font = .systemFont(ofSize: 14)
+        preview.textColor = .tertiaryLabel
+        preview.textAlignment = .center
+        waveform.heightAnchor.constraint(equalToConstant: 44).isActive = true
+        let labels = UIStackView(arrangedSubviews: [status, source])
+        labels.axis = .vertical
+        labels.spacing = 2
+        let panelStack = UIStackView(arrangedSubviews: [waveform, labels, preview])
+        panelStack.axis = .vertical
+        panelStack.spacing = 14
+        panelStack.setCustomSpacing(28, after: labels)
+
+        spinner.color = .label
+        spinner.translatesAutoresizingMaskIntoConstraints = false
+        spinner.hidesWhenStopped = true
+        done.addSubview(spinner)
+        NSLayoutConstraint.activate([
+            spinner.centerXAnchor.constraint(equalTo: done.centerXAnchor),
+            spinner.centerYAnchor.constraint(equalTo: done.centerYAnchor),
+        ])
+        panelStack.translatesAutoresizingMaskIntoConstraints = false
+        panel.addSubview(panelStack)
+
+        keyPad.onKey = { [weak self] key in self?.handle(key) }
+
+        let keys = UIView()
+        for view in [keyPad, panel] {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            keys.addSubview(view)
+            NSLayoutConstraint.activate([
+                view.leadingAnchor.constraint(equalTo: keys.leadingAnchor),
+                view.trailingAnchor.constraint(equalTo: keys.trailingAnchor),
+                view.topAnchor.constraint(equalTo: keys.topAnchor),
+                view.bottomAnchor.constraint(equalTo: keys.bottomAnchor),
+            ])
+        }
+
+        let stack = UIStackView(arrangedSubviews: [bar, keys])
+        stack.axis = .vertical
+        stack.spacing = 2
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(stack)
+
+        let height = view.heightAnchor.constraint(equalToConstant: 44 + KeyPad.height + 8)
+        height.priority = .defaultHigh
+        NSLayoutConstraint.activate([
+            height,
+            stack.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            stack.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            stack.topAnchor.constraint(equalTo: view.topAnchor, constant: 4),
+            stack.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -2),
+            bar.heightAnchor.constraint(equalToConstant: 44),
+            keys.heightAnchor.constraint(equalToConstant: KeyPad.height),
+            leading.widthAnchor.constraint(greaterThanOrEqualToConstant: 32),
+            {
+                // As narrow as its visible buttons allow, so the suggestions get the room.
+                let snug = leading.widthAnchor.constraint(equalToConstant: 32)
+                snug.priority = .defaultHigh
+                return snug
+            }(),
+            trailing.widthAnchor.constraint(equalToConstant: 52),
+            panelStack.leadingAnchor.constraint(equalTo: panel.leadingAnchor, constant: 16),
+            panelStack.trailingAnchor.constraint(equalTo: panel.trailingAnchor, constant: -16),
+            panelStack.centerYAnchor.constraint(equalTo: panel.centerYAnchor),
+        ])
+        bar.isLayoutMarginsRelativeArrangement = true
+        bar.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 0, leading: 10, bottom: 0, trailing: 4)
+    }
+}
+
+/// Lets the keys click like the system keyboard when the user has keyboard clicks on.
+extension UIInputView: @retroactive UIInputViewAudioFeedback {
+    public var enableInputClicksWhenVisible: Bool { true }
+}

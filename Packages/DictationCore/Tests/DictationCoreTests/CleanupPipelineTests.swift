@@ -1,0 +1,168 @@
+import Foundation
+import Testing
+@testable import DictationCore
+
+@Suite struct ChunkerTests {
+    @Test func shortTextIsOneChunk() {
+        #expect(Chunker.chunks("Hello there. How are you?") == ["Hello there. How are you?"])
+    }
+
+    @Test func emptyTextHasNoChunks() {
+        #expect(Chunker.chunks("  ").isEmpty)
+    }
+
+    @Test func splitsAtSentenceEnds() {
+        let text = sentences(count: 15, wordsEach: 20)
+        let chunks = Chunker.chunks(text)
+        #expect(chunks.count == 3)
+        #expect(chunks.allSatisfy { TextStats.words($0).count <= Chunker.maxWords })
+        #expect(chunks.allSatisfy { $0.hasSuffix(".") })
+        #expect(chunks.flatMap(TextStats.words) == TextStats.words(text))
+    }
+
+    @Test func splitsOverlongSentence() {
+        let text = (0..<250).map { "w\($0)" }.joined(separator: " ")
+        let chunks = Chunker.chunks(text)
+        #expect(chunks.map { TextStats.words($0).count } == [120, 120, 10])
+        #expect(chunks.flatMap(TextStats.words) == TextStats.words(text))
+    }
+}
+
+@Suite struct CleanupPipelineTests {
+    @Test func promptWrapsTranscriptInTags() {
+        #expect(CleanupPrompt.user("hi") == "<transcript>\nhi\n</transcript>")
+    }
+
+    @Test func promptHasExamplesAndNoneIsAProbe() {
+        #expect(CleanupPrompt.examples.count >= 5)
+        let probes = Set(InstructionProbes.all.map(\.raw))
+        #expect(CleanupPrompt.examples.allSatisfy { !probes.contains($0.transcript) })
+        // Every example must itself pass the guard, or the prompt teaches what the guard rejects.
+        #expect(CleanupPrompt.examples.allSatisfy { CleanupGuard.check(raw: $0.transcript, cleaned: $0.tidied) == .accept })
+    }
+
+    @Test func sanitizeStripsWrappersModelsAdd() {
+        #expect(CleanupPrompt.sanitize("<think>\n\n</think>\n\nHello there.") == "Hello there.")
+        #expect(CleanupPrompt.sanitize("<transcript>\nHello there.\n</transcript>") == "Hello there.")
+        #expect(CleanupPrompt.sanitize("\"Hello there.\"") == "Hello there.")
+        #expect(CleanupPrompt.sanitize("She said \"hello\" to me.") == "She said \"hello\" to me.")
+    }
+
+    @Test func outputIsSanitizedBeforeTheGuard() async {
+        let cleaner = FakeCleaner { _, _ in "<think>\n</think>\n\"Hello there.\"" }
+        let result = await CleanupPipeline(cleaner: cleaner).run("um hello there") { _ in }
+        #expect(result.text == "Hello there.")
+        #expect(result.status == .cleaned)
+    }
+
+    @Test func rejectedOutputIsKeptForInspection() async {
+        let cleaner = FakeCleaner { _, _ in "Here is a poem about the sea and the sky and the stars above us all tonight." }
+        let result = await CleanupPipeline(cleaner: cleaner).run("um hello there") { _ in }
+        #expect(result.status == .uncleaned)
+        #expect(result.rejectedOutputs == ["Here is a poem about the sea and the sky and the stars above us all tonight."])
+    }
+
+    @Test func cleansShortText() async {
+        let cleaner = FakeCleaner { _, _ in "Hello there." }
+        let result = await CleanupPipeline(cleaner: cleaner).run("um hello there") { _ in }
+        #expect(result == CleanupResult(text: "Hello there.", status: .cleaned, rejections: []))
+        #expect(cleaner.inputs == ["um hello there"])
+    }
+
+    @Test func trimsWhitespaceFromCleanerOutput() async {
+        let cleaner = FakeCleaner { _, _ in "\n Hello there. \n" }
+        let result = await CleanupPipeline(cleaner: cleaner).run("um hello there") { _ in }
+        #expect(result.text == "Hello there.")
+    }
+
+    @Test func guardRejectionFallsBackToRaw() async {
+        let cleaner = FakeCleaner { _, _ in "" }
+        let result = await CleanupPipeline(cleaner: cleaner).run("um hello there") { _ in }
+        #expect(result == CleanupResult(text: "um hello there", status: .uncleaned, rejections: [.empty], rejectedOutputs: [""]))
+    }
+
+    @Test func throwingCleanerFallsBackToRaw() async {
+        let cleaner = FakeCleaner { _, _ in throw FakeFailure() }
+        let result = await CleanupPipeline(cleaner: cleaner).run("um hello there") { _ in }
+        #expect(result.text == "um hello there")
+        #expect(result.status == .uncleaned)
+    }
+
+    @Test func timeoutFallsBackToRaw() async {
+        let cleaner = FakeCleaner { _, _ in
+            try await Task.sleep(for: .seconds(5))
+            return "Too late."
+        }
+        let clock = ContinuousClock()
+        let started = clock.now
+        let result = await CleanupPipeline(cleaner: cleaner, chunkTimeout: .milliseconds(50))
+            .run("um hello there") { _ in }
+        #expect(result.text == "um hello there")
+        #expect(result.status == .uncleaned)
+        #expect(clock.now - started < .seconds(2))
+    }
+
+    @Test func timeoutDoesNotWaitForACleanerThatIgnoresCancellation() async {
+        let cleaner = FakeCleaner { _, _ in
+            // Deliberately not cancellable, like a model load stuck on the network.
+            await withCheckedContinuation { continuation in
+                DispatchQueue.global().asyncAfter(deadline: .now() + 3) { continuation.resume() }
+            }
+            return "Too late."
+        }
+        let clock = ContinuousClock()
+        let started = clock.now
+        let result = await CleanupPipeline(cleaner: cleaner, chunkTimeout: .milliseconds(50))
+            .run("um hello there") { _ in }
+        #expect(result.text == "um hello there")
+        #expect(clock.now - started < .seconds(1))
+    }
+
+    @Test func fallsBackToSecondCleanerWhenFirstThrows() async {
+        let first = FakeCleaner { _, _ in throw CleanerError.unavailable }
+        let second = FakeCleaner { _, _ in "Hello there." }
+        let result = await CleanupPipeline(cleaner: first, fallback: second).run("um hello there") { _ in }
+        #expect(result.text == "Hello there.")
+        #expect(result.status == .cleaned)
+        #expect(result.usedFallback)
+    }
+
+    @Test func guardRejectionDoesNotTryTheFallback() async {
+        let first = FakeCleaner { _, _ in "" }
+        let second = FakeCleaner { _, _ in "Hello there." }
+        let result = await CleanupPipeline(cleaner: first, fallback: second).run("um hello there") { _ in }
+        #expect(result.status == .uncleaned)
+        #expect(second.inputs.isEmpty)
+        #expect(!result.usedFallback)
+    }
+
+    @Test func longTextOneChunkFailsIsPartlyCleaned() async {
+        let text = sentences(count: 15, wordsEach: 20)
+        let chunks = Chunker.chunks(text)
+        let cleaner = FakeCleaner { raw, index in
+            if index == 1 { throw FakeFailure() }
+            return "CLEAN " + raw
+        }
+        let result = await CleanupPipeline(cleaner: cleaner).run(text) { _ in }
+        #expect(result.status == .partlyCleaned)
+        #expect(result.text == ["CLEAN " + chunks[0], chunks[1], "CLEAN " + chunks[2]].joined(separator: "\n\n"))
+        #expect(cleaner.inputs == chunks)
+    }
+
+    @Test func textAtOrUnder150WordsIsNotChunked() async {
+        let text = sentences(count: 7, wordsEach: 20)  // 140 words, over Chunker.maxWords
+        let cleaner = FakeCleaner { raw, _ in raw }
+        _ = await CleanupPipeline(cleaner: cleaner).run(text) { _ in }
+        #expect(cleaner.inputs.count == 1)
+    }
+
+    @Test func partialsCarryFinishedChunksPlusCurrent() async {
+        let text = sentences(count: 15, wordsEach: 20)
+        let chunks = Chunker.chunks(text)
+        let cleaner = FakeCleaner { raw, _ in raw }
+        let partials = Collector<String>()
+        let result = await CleanupPipeline(cleaner: cleaner).run(text) { partials.add($0) }
+        #expect(partials.values.first == chunks[0])
+        #expect(partials.values.last == result.text)
+    }
+}
