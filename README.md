@@ -1,5 +1,11 @@
 # Dictate
 
+
+
+https://github.com/user-attachments/assets/afdf50a8-eda5-468a-aa17-18ef1876584a
+
+
+
 Speak, and get a tidy message typed into any app on your iPhone. Everything runs on the phone: the speech is transcribed by Apple's on-device speech model, the fillers and stumbles are cleaned up by a small language model on the phone, and nothing is sent to a server.
 
 It started as a private alternative to cloud dictation apps such as Wispr Flow, for typing long messages in Telegram and WhatsApp.
