@@ -8,7 +8,7 @@ It started as a private alternative to cloud dictation apps such as Wispr Flow, 
 
 - **Dictate in the app.** Tap, talk, tap. The raw transcript is copied straight away and replaced by the cleaned text a second or two later.
 - **Dictate from the keyboard.** A full keyboard with a microphone in the bar above it. Speak, tap ✓, and the cleaned text is typed where your cursor is. The arrow key puts back your exact words if the cleanup changed something you wanted.
-- **Cleanup that keeps your words.** It removes um, uh, stutters and words you took back ("Friday, actually no, Thursday"), fixes punctuation, and lays out numbered lists, bullet lists, menu paths (Settings > Privacy > Microphone) and quotes. A checker compares every cleanup with what you said and falls back to your exact words if the model added, dropped or changed anything.
+- **Cleanup that keeps your words.** It removes um, uh and stutters, fixes punctuation, and lays out numbered lists, bullet lists, menu paths (Settings > Privacy > Microphone) and quotes. A checker compares every cleanup with what you said and falls back to your exact words if the model added, dropped or changed anything.
 - **Personal dictionary.** Names the transcriber gets wrong, with what it hears instead ("GitHub", heard as "get hub").
 - **History and test cases.** Every dictation is kept on the phone (recordings for 7 days). Mark the ones that came out wrong as test cases and compare the cleanup models on them.
 
@@ -32,7 +32,7 @@ Measured on one person's dictations: 77 recordings (41 minutes) and 119 messages
 - **Transcription:** Apple's on-device transcriber disagreed with Wispr Flow's raw transcript on about 6% of words, mostly names and spelling variants. Transcribing live gave the same result as transcribing the finished recording.
 - **Cleanup:** both models moved the transcript closer to Wispr Flow's cleaned text more often than further from it: Apple's model 19 closer and 1 further, Qwen3.5 2B 9 closer and 2 further. Most messages needed no change at all.
 - **Formatting:** 16 of 17 test cases (numbered lists, bullets, menu paths, quotes, and plain messages that must stay plain) for both models.
-- **Speed on an iPhone 17:** about 1.4 s for Qwen3.5 2B to clean a 45-word message, about 2.3 s for Apple's model from inside the keyboard.
+- **Speed on an iPhone 17:** about 1.9 s for Qwen3.5 2B to clean a 40 to 50-word message in the app. From the keyboard, which uses Apple's model, about 2.5 to 3 s from tapping ✓ to the clean text being typed. Most of the cleanup time goes on the model reading the same 1,400-token prompt on every message. Caching that prompt is the next thing to try.
 
 These are small samples from a single speaker. Treat them as a sanity check, not a benchmark.
 
@@ -80,6 +80,7 @@ swift test --package-path Packages/DictationCore
 ## Limits
 
 - English only.
+- Words you take back stay in. "Friday, actually no, Thursday" comes out as you said it.
 - The keyboard has no autocorrect or swipe typing. Third-party keyboards can't use Apple's.
 - The keyboard opens the app through an undocumented route, as other dictation keyboards do. It works today, but App Review might refuse it, and a future iOS might break it.
 - Tested on one iPhone 17 only.
