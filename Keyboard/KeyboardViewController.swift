@@ -77,6 +77,10 @@ final class KeyboardViewController: UIInputViewController {
     private let globe = UIButton(type: .system)
     private let undo = UIButton(type: .system)
     private let cancel = UIButton(type: .system)
+    /// Tidies the paragraph before the cursor with Apple's model.
+    private let tidy = UIButton(type: .system)
+    /// A rewrite under way, shown in the bar and cancelled if the keyboard goes.
+    private var rewriting: Task<Void, Never>?
     /// The last text typed and the transcript it was tidied from, while the two can be swapped.
     private var swappable: (typed: String, raw: String)? { didSet { render() } }
 
@@ -119,6 +123,8 @@ final class KeyboardViewController: UIInputViewController {
         timer?.invalidate()
         timer = nil
         keyPad.stopRepeatingDelete()
+        rewriting?.cancel()
+        rewriting = nil
         levelTimer?.invalidate()
         levelTimer = nil
         // Nobody is looking at the keyboard any more: do not leave a recording running.
@@ -469,6 +475,12 @@ final class KeyboardViewController: UIInputViewController {
         updateTyping()
     }
 
+    /// A new selection may offer rewrites, and a cleared one takes them away.
+    override func selectionDidChange(_ textInput: UITextInput?) {
+        super.selectionDidChange(textInput)
+        updateTyping()
+    }
+
     /// Autocorrect stays out of fields that ask for it off, and of addresses.
     private var autocorrects: Bool {
         let proxy = textDocumentProxy
@@ -561,6 +573,65 @@ final class KeyboardViewController: UIInputViewController {
         }
         lastKeyWasSpace = key == .space
         autoSpace = false
+        updateTyping()
+    }
+
+    // MARK: Rewriting
+
+    /// The ✨ button shows when there is a sentence or more before the cursor to tidy.
+    private var canTidy: Bool {
+        guard mode == .idle, rewriting == nil, emojiMode == .off, AppleRewriter.isAvailable else { return false }
+        guard (textDocumentProxy.selectedText ?? "").isEmpty else { return false }
+        let paragraph = Rewrite.paragraph(before: textDocumentProxy.documentContextBeforeInput ?? "")
+        return TextStats.words(paragraph).count >= 3
+    }
+
+    private func rewriteSelection(_ selected: String, style: Rewrite.Style) {
+        runRewrite(selected, style: style) { [weak self] result in
+            guard let self, self.textDocumentProxy.selectedText == selected else { return nil }
+            // Typing over a selection replaces it.
+            self.textDocumentProxy.insertText(result)
+            return (result, selected)
+        }
+    }
+
+    /// Fixes the paragraph that ends at the cursor.
+    private func tidyParagraph() {
+        let paragraph = Rewrite.paragraph(before: textDocumentProxy.documentContextBeforeInput ?? "")
+        // Spaces around the words stay as they are; only the words are rewritten.
+        let body = String(paragraph.drop(while: { $0.isWhitespace }))
+        let words = body.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trailing = String(body.dropFirst(words.count))
+        guard !words.isEmpty else { return }
+        runRewrite(words, style: .fix) { [weak self] result in
+            guard let self, (self.textDocumentProxy.documentContextBeforeInput ?? "").hasSuffix(body) else { return nil }
+            for _ in body { self.textDocumentProxy.deleteBackward() }
+            self.textDocumentProxy.insertText(result + trailing)
+            return (result + trailing, body)
+        }
+    }
+
+    /// Runs a rewrite with Apple's model and applies it with `apply`, if the text is still there.
+    /// `apply` returns what it typed and what that replaced, so ↶ can put the old text back.
+    private func runRewrite(
+        _ text: String, style: Rewrite.Style, apply: @escaping (String) -> (typed: String, replaced: String)?
+    ) {
+        guard rewriting == nil else { return }
+        typing.forgetCorrection()
+        swappable = nil
+        rewriting = Task { @MainActor [weak self] in
+            defer {
+                self?.rewriting = nil
+                self?.updateTyping()
+            }
+            let result = try? await AppleRewriter.rewrite(text, style: style)
+            guard let self, !Task.isCancelled else { return }
+            guard let result else {
+                self.mode = .notice("Couldn't rewrite that. Nothing was changed.")
+                return
+            }
+            if let swap = apply(result) { self.swappable = (swap.typed, swap.replaced) }
+        }
         updateTyping()
     }
 
@@ -668,6 +739,29 @@ final class KeyboardViewController: UIInputViewController {
     private func showSuggestions(for word: String) {
         suggestionRow.arrangedSubviews.forEach { $0.removeFromSuperview() }
         guard mode == .idle else { return }
+        if rewriting != nil {
+            let working = UILabel()
+            working.text = "Rewriting…"
+            working.font = .systemFont(ofSize: 15)
+            working.textColor = .secondaryLabel
+            working.textAlignment = .center
+            suggestionRow.addArrangedSubview(working)
+            return
+        }
+        // Text selected: offer to rewrite it.
+        if let selected = textDocumentProxy.selectedText, !selected.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+            AppleRewriter.isAvailable
+        {
+            for style in Rewrite.Style.allCases {
+                let button = UIButton(type: .system)
+                button.setTitle(style == .fix ? "✨ Fix" : style.title, for: .normal)
+                button.titleLabel?.font = .systemFont(ofSize: 16, weight: .medium)
+                button.tintColor = .label
+                button.addAction(UIAction { [weak self] _ in self?.rewriteSelection(selected, style: style) }, for: .touchUpInside)
+                suggestionRow.addArrangedSubview(button)
+            }
+            return
+        }
         let found = typing.suggestions(
             for: word, previous: previousWord, keys: letterKeys, autocorrects: autocorrects, smartQuotes: smartQuotes)
         guard !found.isEmpty else { return }
@@ -746,6 +840,7 @@ final class KeyboardViewController: UIInputViewController {
         done.isHidden = !busy
         cancel.isHidden = !busy
         undo.isHidden = busy || swappable == nil
+        tidy.isHidden = !canTidy
         done.isEnabled = mode == .recording || mode == .waitingToRecord
         let working = mode == .finishing || mode == .cleaning
         done.configuration?.image = working ? nil : UIImage(systemName: "checkmark")
@@ -864,7 +959,13 @@ final class KeyboardViewController: UIInputViewController {
         message.numberOfLines = 2
         message.adjustsFontSizeToFitWidth = true
 
-        let leading = UIStackView(arrangedSubviews: [globe, undo, cancel])
+        tidy.setImage(
+            UIImage(systemName: "sparkles", withConfiguration: UIImage.SymbolConfiguration(pointSize: 16, weight: .medium)),
+            for: .normal)
+        tidy.tintColor = Self.accent
+        tidy.accessibilityLabel = "Fix what I typed"
+        tidy.addAction(UIAction { [weak self] _ in self?.tidyParagraph() }, for: .touchUpInside)
+        let leading = UIStackView(arrangedSubviews: [globe, undo, tidy, cancel])
         leading.spacing = 4
         let middle = UIView()
         for view in [suggestionRow, message] as [UIView] {
