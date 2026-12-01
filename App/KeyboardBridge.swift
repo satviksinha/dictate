@@ -109,17 +109,22 @@ final class KeyboardBridge {
         try? link?.writeLevel(level)
     }
 
-    /// Copies cleanup the keyboard did into the saved dictations.
+    /// Copies what the keyboard did into the saved dictations: whole dictations it recorded by
+    /// itself, and its cleanup of ones the app recorded for it.
     func applyResults() {
         guard let link else { return }
+        // Dictations the keyboard recorded by itself arrive whole.
+        let recorded = link.takeDictations()
+        recorded.forEach { try? store.save($0) }
         let results = link.takeResults()
-        guard !results.isEmpty, let saved = try? store.all() else { return }
-        for result in results {
-            guard var dictation = saved.first(where: { $0.id == result.dictationID }) else { continue }
-            dictation.apply(result)
-            try? store.save(dictation)
+        if !results.isEmpty, let saved = try? store.all() {
+            for result in results {
+                guard var dictation = saved.first(where: { $0.id == result.dictationID }) else { continue }
+                dictation.apply(result)
+                try? store.save(dictation)
+            }
         }
-        onStoreChanged?()
+        if !recorded.isEmpty || !results.isEmpty { onStoreChanged?() }
     }
 
     private func extend() {

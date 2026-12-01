@@ -195,6 +195,30 @@ public struct KeyboardLink: Sendable {
         return data.withUnsafeBytes { $0.load(as: Float.self) }
     }
 
+    // MARK: In-keyboard dictation
+
+    private var dictations: URL { directory.appendingPathComponent("dictations", isDirectory: true) }
+    private var dictionaryURL: URL { directory.appendingPathComponent("dictionary.json") }
+
+    /// A dictation the keyboard recorded and cleaned by itself, left for the app's history.
+    public func writeDictation(_ dictation: Dictation) throws {
+        try write(dictation, to: dictations.appendingPathComponent("\(dictation.id.uuidString).json"))
+    }
+
+    /// The keyboard's dictations since the last call, oldest first. Each is handed over once.
+    public func takeDictations() -> [Dictation] {
+        drain(Dictation.self, from: dictations).sorted { $0.createdAt < $1.createdAt }
+    }
+
+    /// The app's copy of the personal dictionary, for the keyboard to apply.
+    public func writeDictionary(_ dictionary: PersonalDictionary) throws {
+        try write(dictionary, to: dictionaryURL)
+    }
+
+    public func readDictionary() -> PersonalDictionary? {
+        read(PersonalDictionary.self, from: dictionaryURL)
+    }
+
     // MARK: Keyboard presence
 
     /// How long the keyboard may go quiet before the app treats it as gone.

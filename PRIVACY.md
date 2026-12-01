@@ -15,7 +15,7 @@ Deleting the app deletes all of this.
 
 ## The keyboard
 
-The Dictate keyboard needs Full Access for one thing: to pass your dictation between the keyboard and the Dictate app through a folder that only those two can read. With Full Access on, the keyboard still doesn't send what you type anywhere, and it doesn't keep what you type with its keys.
+The Dictate keyboard needs Full Access for two things: to use the microphone when you tap its mic button, and to share a folder with the Dictate app that only those two can read. That folder holds your dictionary and the text of your keyboard dictations until the app adds them to your history. With Full Access on, the keyboard still doesn't send what you type or say anywhere, and it doesn't keep what you type with its keys. It keeps no audio.
 
 ## Network use
 
@@ -28,7 +28,7 @@ Nothing you say or type is part of either download.
 
 ## Microphone
 
-Dictate uses the microphone only while you dictate, and while listening is on for the keyboard (an hour by default, adjustable in Settings). iOS shows its orange microphone dot whenever the microphone is in use. Nothing is recorded or kept unless you start a dictation.
+Dictate uses the microphone only while you dictate, in the app or from the keyboard. iOS shows its orange microphone dot whenever the microphone is in use. When the keyboard records, Control Center names the microphone user "Unknown", because iOS's web engine does the recording for the keyboard. If you turn on the fallback in Settings, the app also holds the microphone open while it listens for the keyboard. Nothing is recorded or kept unless you start a dictation.
 
 ## Children
 

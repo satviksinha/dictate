@@ -13,7 +13,7 @@ It started as a private alternative to cloud dictation apps such as Wispr Flow, 
 ## What it does
 
 - **Dictate in the app.** Tap, talk, tap. The raw transcript is copied straight away and replaced by the cleaned text a second or two later.
-- **Dictate from the keyboard.** A full keyboard with a microphone in the bar above it. Speak, tap ✓, and the cleaned text is typed where your cursor is. The arrow key puts back your exact words if the cleanup changed something you wanted.
+- **Dictate from the keyboard.** A full keyboard with a microphone in the bar above it. It records and transcribes by itself, without opening the app. Speak, tap ✓, and the cleaned text is typed where your cursor is. The arrow key puts back your exact words if the cleanup changed something you wanted.
 - **Cleanup that keeps your words.** It removes um, uh and stutters, fixes punctuation, and lays out numbered lists, bullet lists, menu paths (Settings > Privacy > Microphone) and quotes. A checker compares every cleanup with what you said and falls back to your exact words if the model added, dropped or changed anything.
 - **Personal dictionary.** Names the transcriber gets wrong, with what it hears instead ("GitHub", heard as "get hub").
 - **History and test cases.** Every dictation is kept on the phone (recordings for 7 days). Mark the ones that came out wrong as test cases and compare the cleanup models on them.
@@ -29,7 +29,8 @@ microphone ──▶ Apple SpeechAnalyzer ──▶ personal dictionary ──�
 - **Transcription:** Apple's `SpeechTranscriber` (iOS 26), English only for now.
 - **Cleanup in the app:** [Qwen3.5 2B](https://huggingface.co/mlx-community/Qwen3.5-2B-4bit) in 4-bit, run on the phone's GPU with [MLX Swift](https://github.com/ml-explore/mlx-swift). It is a one-time 1.7 GB download, pinned to a fixed revision. Apple's built-in model is the fallback.
 - **Cleanup in the keyboard:** Apple's built-in model. iOS doesn't let a background app or a keyboard use the GPU, so the open model can't run there.
-- **Why the keyboard needs the app:** iOS doesn't give keyboards the microphone. The first tap of the keyboard's mic opens Dictate, which starts listening in the background. Back in your chat, the keyboard asks the app to record through a shared folder, gets the transcript back and cleans it itself. While listening is on (an hour by default, adjustable), iOS shows its orange microphone dot. Nothing is kept unless you dictate. Opening the app turns listening on too.
+- **How the keyboard records:** iOS doesn't let a keyboard record through the normal audio APIs. A web page may ask for the microphone, though, so the keyboard runs a hidden web view whose page captures the audio and passes it to Apple's speech model inside the keyboard. [Hex](https://github.com/anomalyco/hex)'s keyboard works the same way. iOS labels this microphone use "Unknown" in Control Center, because WebKit does the recording in its own process. The keyboard needs Allow Full Access for the microphone and for the folder it shares with the app (your dictionary and history).
+- **Fallback:** if recording inside the keyboard fails, the keyboard asks the app instead. The app listens in the background, records when the keyboard asks through the shared folder, and hands the transcript back.
 
 ## Measured so far
 
@@ -77,7 +78,7 @@ swift test --package-path Packages/DictationCore
 | Path | What it is |
 |---|---|
 | `App/` | The SwiftUI app: recording, history, settings, model download |
-| `Keyboard/` | The keyboard extension |
+| `Keyboard/` | The keyboard extension. `InKeyboard/` is the recorder and speech feed that run inside it |
 | `Link/` | What the app and the keyboard share (App Group folder, notifications) |
 | `Controls/`, `Shared/` | The Control Center button and the "Start dictation" shortcut |
 | `Packages/DictationCore/` | Everything that can be tested without a phone |
@@ -88,7 +89,8 @@ swift test --package-path Packages/DictationCore
 - English only.
 - Words you take back stay in. "Friday, actually no, Thursday" comes out as you said it.
 - The keyboard has no autocorrect or swipe typing. Third-party keyboards can't use Apple's.
-- The keyboard opens the app through an undocumented route, as other dictation keyboards do. It works today, but App Review might refuse it, and a future iOS might break it.
+- Recording inside the keyboard relies on WebKit allowing the microphone in a keyboard's web view. Apple doesn't document this, and a future iOS might close it. The keyboard then falls back to recording through the app, which it opens through an undocumented route.
+- Keyboard dictations are saved as text only. Recordings are kept for dictations made in the app.
 - Tested on one iPhone 17 only.
 
 ## License
