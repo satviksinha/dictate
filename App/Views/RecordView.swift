@@ -5,6 +5,9 @@ import SwiftUI
 struct RecordView: View {
     let model: AppModel
     @State private var showingOriginal = false
+    /// The words of the dictation that just finished, while the removed ones fall away.
+    @State private var settling: [DroppedWords.Mark]?
+    @State private var dropped = false
 
     private var session: DictationSession { model.session }
 
@@ -12,11 +15,17 @@ struct RecordView: View {
         VStack(spacing: 16) {
             listeningBanner
             ScrollView {
-                Text(displayText)
-                    .font(.title3)
-                    .foregroundStyle(isPlaceholder ? Theme.secondary : Theme.text)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .animation(.default, value: displayText)
+                if let settling {
+                    FillerDrop(marks: settling, dropped: dropped)
+                        .transition(.opacity)
+                } else {
+                    Text(displayText)
+                        .font(.title3)
+                        .foregroundStyle(isPlaceholder || isCleaning ? Theme.secondary : Theme.text)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .animation(.default, value: displayText)
+                        .transition(.opacity)
+                }
             }
             .frame(maxHeight: .infinity)
 
@@ -25,7 +34,10 @@ struct RecordView: View {
         }
         .padding(20)
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: 20))
-        .onChange(of: session.state) { _, _ in showingOriginal = false }
+        .onChange(of: session.state) { old, new in
+            showingOriginal = false
+            settle(from: old, to: new)
+        }
     }
 
     /// Shown while the microphone is held open for the keyboard.
@@ -49,6 +61,30 @@ struct RecordView: View {
         }
     }
 
+    private var isCleaning: Bool {
+        if case .cleaning = session.state { return true }
+        return false
+    }
+
+    /// When cleanup finishes, the spoken words are shown once more and the ones the cleanup
+    /// removed drop out, before the tidied text takes their place.
+    private func settle(from old: SessionState, to new: SessionState) {
+        guard case .cleaning = old, case .done(let dictation) = new, let cleaned = dictation.cleanedText else {
+            settling = nil
+            return
+        }
+        let marks = DroppedWords.mark(raw: dictation.rawText, cleaned: cleaned)
+        guard marks.contains(where: { !$0.kept }) else { return }
+        settling = marks
+        dropped = false
+        Task {
+            try? await Task.sleep(for: .milliseconds(120))
+            dropped = true
+            try? await Task.sleep(for: .milliseconds(650))
+            withAnimation(.easeInOut(duration: 0.3)) { settling = nil }
+        }
+    }
+
     private var isPlaceholder: Bool {
         switch session.state {
         case .idle, .starting, .empty, .failed: true
@@ -62,7 +98,8 @@ struct RecordView: View {
         case .idle: "Tap the button and start talking."
         case .starting: "Starting…"
         case .recording(let partial, _): partial.isEmpty ? "Listening…" : partial
-        case .cleaning(_, let partial): partial
+        // The spoken words wait, dimmed, until the tidied text is whole.
+        case .cleaning(let raw, _): raw
         case .done(let dictation): showingOriginal ? dictation.rawText : dictation.bestText
         case .empty: "Didn't catch anything."
         case .failed(let message): message

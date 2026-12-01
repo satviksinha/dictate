@@ -41,6 +41,7 @@ final class KeyboardViewController: UIInputViewController {
     private var inKeyboard: InKeyboardDictation?
     /// True from the mic tap until the text is typed, while the keyboard records by itself.
     private var recordingHere = false
+    private var lastSeenNote = Date.distantPast
     /// Set when recording inside the keyboard failed: for the rest of this keyboard session
     /// the mic goes through the app, as it did before.
     private var inKeyboardBroken = false
@@ -87,6 +88,8 @@ final class KeyboardViewController: UIInputViewController {
             Task { @MainActor in self?.refresh() }
         }
         globe.isHidden = !needsInputModeSwitchKey
+        // Tells the app's setup screens that the keyboard is on screen with Full Access.
+        try? link?.keyboardSeen(at: .now)
         if mode == .opening { mode = .idle }
         // A recording with no keyboard driving it (this one was restarted mid-dictation):
         // end it. The app keeps what was said.
@@ -273,6 +276,11 @@ final class KeyboardViewController: UIInputViewController {
     /// Reads what the app last said and moves on accordingly. Called on every change the app
     /// announces, and twice a second so a silent app is noticed.
     private func refresh() {
+        // "Still here", every couple of seconds, for the app's setup screens.
+        if Date.now.timeIntervalSince(lastSeenNote) > 2 {
+            lastSeenNote = .now
+            try? link?.keyboardSeen(at: .now)
+        }
         if recordingHere {
             if mode == .recording, let startedAt = inKeyboard?.startedAt,
                 Date.now.timeIntervalSince(startedAt) > Self.longestRecording

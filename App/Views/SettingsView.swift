@@ -63,6 +63,12 @@ struct SettingsView: View {
             }
 
             Section {
+                Button("Set up again") { model.onboarding.open() }
+            } footer: {
+                Text("Goes through every setup screen again, including the keyboard guide that floats over Settings.")
+            }
+
+            Section {
                 Button("Clear history", role: .destructive) { confirmingClear = true }
             } footer: {
                 Text("Recordings made in the app are deleted after 7 days. The keyboard keeps no recordings. Text stays until you delete it.")

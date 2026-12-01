@@ -37,6 +37,10 @@ final class AppleTranscriber: Transcriber, @unchecked Sendable {
         await AVAudioApplication.requestRecordPermission()
     }
 
+    static var microphoneGranted: Bool {
+        AVAudioApplication.shared.recordPermission == .granted
+    }
+
     static var microphoneDenied: Bool {
         AVAudioApplication.shared.recordPermission == .denied
     }

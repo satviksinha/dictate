@@ -13,6 +13,7 @@ final class AppModel {
     let session: DictationSession
     let dictionary: DictionaryModel
     let bridge: KeyboardBridge
+    let onboarding: OnboardingModel
     /// How loud the speaker is right now, 0 to 1. Zero when not recording.
     private(set) var micLevel: Float = 0
     @ObservationIgnored let store: any DictationStore
@@ -36,6 +37,7 @@ final class AppModel {
         self.settings = settings
         self.downloader = downloader
         self.selector = selector
+        onboarding = OnboardingModel(downloader: downloader)
 
         let transcriber: any Transcriber
         var apple: AppleTranscriber?
@@ -193,7 +195,7 @@ final class AppModel {
     private func appDidBecomeActive() {
         GPUGate.shared.reopen()
         // Opening the app arms the keyboard, so its first tap does not have to come here.
-        if settings.listenOnOpen, !bridge.isListening { Task { await bridge.startListening() } }
+        if settings.listenOnOpen, !bridge.isListening, !onboarding.isShowing { Task { await bridge.startListening() } }
         bridge.applyResults()
         guard cleanupInterrupted else { return }
         cleanupInterrupted = false
@@ -211,6 +213,11 @@ final class AppModel {
     func autoStartIfNeeded() {
         let firstActivation = !didAutoStart
         didAutoStart = true
+        // The first-run flow decides when the first recording happens.
+        if onboarding.isShowing {
+            pendingStart = false
+            return
+        }
         if pendingStart {
             pendingStart = false
             startDictation()
