@@ -39,8 +39,13 @@ final class OnboardingModel {
 
     var step: OnboardingFlow.Step { flow.step }
 
+    /// True when the user asked to see the whole flow again: no step is left out for being done.
+    @ObservationIgnored private var showsEveryStep = false
+
     private var facts: OnboardingFlow.Facts {
-        .init(microphoneGranted: microphoneGranted, keyboardEnabled: keyboardEnabled, modelReady: downloader.isReady)
+        if showsEveryStep { return .init(microphoneGranted: false, keyboardEnabled: false, modelReady: false) }
+        return .init(
+            microphoneGranted: microphoneGranted, keyboardEnabled: keyboardEnabled, modelReady: downloader.isReady)
     }
 
     /// Re-reads what the user has set up. Cheap; called on every return to the app and while
@@ -72,11 +77,14 @@ final class OnboardingModel {
     func finish() {
         defaults.set(true, forKey: "onboardingDone")
         isShowing = false
+        showsEveryStep = false
         flow = OnboardingFlow()
     }
 
-    /// Opens the flow again, at the start or at one step (from the home screen's setup card).
+    /// Opens the flow again: every step from the start (Settings, "Set up again"), or one step
+    /// onwards (the home screen's setup card).
     func open(at step: OnboardingFlow.Step = .welcome) {
+        showsEveryStep = step == .welcome
         refresh()
         flow = OnboardingFlow(step: step)
         isShowing = true

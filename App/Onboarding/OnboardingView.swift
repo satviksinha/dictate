@@ -131,11 +131,12 @@ private struct QuietButton: View {
     let action: () -> Void
 
     var body: some View {
+        // Same size as the main button's label, so the pair reads as one group.
         Button(title, action: action)
-            .font(.subheadline)
+            .font(.headline.weight(.medium))
             .foregroundStyle(Theme.secondary)
-            .frame(maxWidth: .infinity)
-            .padding(.top, 6)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .padding(.top, 14)
     }
 }
 
@@ -166,45 +167,57 @@ private struct WelcomeStep: View {
     @State private var bars = false
     @State private var name = false
     @State private var rest = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(spacing: 0) {
             Spacer()
+            // The mark never moves: everything else arrives around it.
             BarsMark(height: 132, shown: bars)
-            Text("Dictate")
-                .font(.system(size: 44, weight: .bold))
-                .tracking(-1)
-                .foregroundStyle(Theme.text)
-                .mask(alignment: .leading) {
-                    GeometryReader { proxy in
-                        Rectangle().frame(width: name ? proxy.size.width : 0)
-                    }
-                }
-                .padding(.top, 18)
+            wordmark.padding(.top, 18)
             Spacer()
-            VStack(spacing: 10) {
-                Text("Talk messy.\nSend it clean.")
-                    .font(.system(size: 30, weight: .bold))
+            VStack(spacing: 8) {
+                Text("Talk messy. Send it clean.")
+                    .font(.system(size: 26, weight: .bold))
                     .tracking(-0.4)
-                    .multilineTextAlignment(.center)
                     .foregroundStyle(Theme.text)
-                Text("Your voice, tidied up and typed into any app. All on this iPhone.")
-                    .font(.body)
-                    .multilineTextAlignment(.center)
+                Text("Typed into any app. All on this iPhone.")
+                    .font(.subheadline)
                     .foregroundStyle(Theme.secondary)
             }
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
+            .frame(maxWidth: .infinity)
             .opacity(rest ? 1 : 0)
+            .offset(y: rest || reduceMotion ? 0 : 10)
             .padding(.bottom, 28)
             PrimaryButton(title: "Get started") { onboarding.advance() }
                 .opacity(rest ? 1 : 0)
         }
         .task {
             bars = true
-            try? await Task.sleep(for: .milliseconds(650))
-            withAnimation(.easeOut(duration: 0.45)) { name = true }
-            try? await Task.sleep(for: .milliseconds(350))
-            withAnimation(.easeOut(duration: 0.3)) { rest = true }
+            try? await Task.sleep(for: .milliseconds(750))
+            name = true
+            try? await Task.sleep(for: .milliseconds(1100))
+            withAnimation(.easeOut(duration: 0.5)) { rest = true }
         }
+    }
+
+    /// "Dictate", arriving one letter at a time: each fades up out of a blur.
+    private var wordmark: some View {
+        HStack(spacing: -0.5) {
+            ForEach(Array("Dictate".enumerated()), id: \.offset) { index, letter in
+                Text(String(letter))
+                    .opacity(name ? 1 : 0)
+                    .blur(radius: name || reduceMotion ? 0 : 7)
+                    .offset(y: name || reduceMotion ? 0 : 10)
+                    .animation(.easeOut(duration: 0.55).delay(Double(index) * 0.08), value: name)
+            }
+        }
+        .font(.system(size: 44, weight: .bold))
+        .foregroundStyle(Theme.text)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Dictate")
     }
 }
 
@@ -291,7 +304,7 @@ private struct MicrophoneStep: View {
                     if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
                 }
             } else {
-                PrimaryButton(title: "Allow microphone") {
+                PrimaryButton(title: onboarding.microphoneGranted ? "Continue" : "Allow microphone") {
                     Task {
                         await onboarding.requestMicrophone()
                         asked = true

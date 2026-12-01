@@ -3,6 +3,7 @@ import SwiftUI
 struct RootView: View {
     let model: AppModel
     @Environment(\.scenePhase) private var scenePhase
+    @State private var startedInOnboarding = AppModel.shared.onboarding.isShowing
 
     var body: some View {
         ZStack {
@@ -13,7 +14,8 @@ struct RootView: View {
                 home
                     .transition(.opacity)
             }
-            LaunchIntro()
+            // The welcome screen is its own opening, so the intro only plays on the home screen.
+            if !startedInOnboarding { LaunchIntro() }
         }
         .animation(.easeInOut(duration: 0.3), value: model.onboarding.isShowing)
         .tint(Theme.accent)

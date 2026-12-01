@@ -65,7 +65,7 @@ struct SettingsView: View {
             Section {
                 Button("Set up again") { model.onboarding.open() }
             } footer: {
-                Text("Shows the welcome and keyboard setup screens again.")
+                Text("Goes through every setup screen again, including the keyboard guide that floats over Settings.")
             }
 
             Section {
