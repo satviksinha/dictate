@@ -7,12 +7,12 @@ Paste the section below into App Store Connect, under App Review Information, No
 Dictate is a dictation app and keyboard. Everything runs on the iPhone: Apple's SpeechTranscriber turns speech into text, and a language model on the phone removes filler words and fixes punctuation. No account is needed and nothing is sent to a server.
 
 How to test the app:
-1. Open Dictate and allow the microphone and speech recognition.
-2. Tap the microphone, say a sentence with an "um" in it, and tap the check mark. The cleaned text appears and is copied.
+1. Open Dictate. A short setup flow asks for the microphone, has you try one dictation and helps you add the keyboard. The dictation, keyboard and model steps can be skipped.
+2. On the main screen, tap Start, say a sentence with an "um" in it, and tap Stop. The cleaned text appears and is copied.
 3. Optional: in Settings (gear icon), tap Download model to get the 1.7 GB Qwen3.5 2B model. Without it, Dictate uses Apple's on-device model (Apple Intelligence must be on). Without either, it gives the plain transcript.
 
 How to test the keyboard:
-1. Settings > General > Keyboard > Keyboards > Add New Keyboard > Dictate, then turn on Allow Full Access.
+1. The setup flow's Open Settings button goes to Dictate's page in Settings: tap Keyboards, turn on Dictate and Allow Full Access. A checklist floats over Settings in Picture in Picture while you do this. (Or: Settings > General > Keyboard > Keyboards > Add New Keyboard > Dictate.)
 2. In Messages or Notes, switch to the Dictate keyboard with the globe key.
 3. Tap the microphone on the keyboard, speak, tap the check mark. The cleaned text is typed. The app does not need to be open.
 

@@ -77,12 +77,12 @@ swift test --package-path Packages/DictationCore
 
 | Path | What it is |
 |---|---|
-| `App/` | The SwiftUI app: recording, history, settings, model download |
+| `App/` | The SwiftUI app: recording, history, settings, model download. `Onboarding/` is the first-run flow and its animations |
 | `Keyboard/` | The keyboard extension. `InKeyboard/` is the recorder and speech feed that run inside it |
 | `Link/` | What the app and the keyboard share (App Group folder, notifications) |
 | `Controls/`, `Shared/` | The Control Center button and the "Start dictation" shortcut |
 | `Packages/DictationCore/` | Everything that can be tested without a phone |
-| `tools/` | Mac tools used to choose the transcriber, the model and the prompt |
+| `tools/` | Mac tools used to choose the transcriber, the model and the prompt. `setup-guide/` draws the video that floats over Settings during setup |
 
 ## Limits
 

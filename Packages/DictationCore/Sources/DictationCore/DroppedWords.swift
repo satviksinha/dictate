@@ -1,0 +1,47 @@
+import Foundation
+
+/// Which of the spoken words the cleanup left out, so the app can show them dropping away.
+public enum DroppedWords {
+    public struct Mark: Sendable, Equatable {
+        public let word: String
+        public let kept: Bool
+    }
+
+    /// Every word of `raw`, in order, marked kept when it survives in `cleaned`. Capitals and
+    /// punctuation don't count as changes. Where a repeated word was cut ("I'm I'm"), the
+    /// earlier one is the one marked dropped.
+    public static func mark(raw: String, cleaned: String) -> [Mark] {
+        let words = raw.split(whereSeparator: \.isWhitespace).map(String.init)
+        let a = words.map(normalise)
+        let b = cleaned.split(whereSeparator: \.isWhitespace).map { normalise(String($0)) }
+        guard !a.isEmpty else { return [] }
+        // Longest common subsequence, filled from the end so matches prefer later raw words.
+        var table = Array(repeating: Array(repeating: 0, count: b.count + 1), count: a.count + 1)
+        for i in stride(from: a.count - 1, through: 0, by: -1) {
+            for j in stride(from: b.count - 1, through: 0, by: -1) where !b.isEmpty {
+                table[i][j] = a[i] == b[j] ? table[i + 1][j + 1] + 1 : max(table[i + 1][j], table[i][j + 1])
+            }
+        }
+        var kept = Array(repeating: false, count: a.count)
+        var i = 0
+        var j = 0
+        while i < a.count, j < b.count {
+            // Skipping a raw word is preferred when it loses nothing, which leaves the later
+            // of two repeated words as the kept one.
+            if table[i + 1][j] == table[i][j] {
+                i += 1
+            } else if a[i] == b[j] {
+                kept[i] = true
+                i += 1
+                j += 1
+            } else {
+                j += 1
+            }
+        }
+        return zip(words, kept).map { Mark(word: $0, kept: $1) }
+    }
+
+    private static func normalise(_ word: String) -> String {
+        word.lowercased().filter { $0.isLetter || $0.isNumber || $0 == "'" }
+    }
+}
