@@ -57,15 +57,15 @@ struct SettingsView: View {
                     Button("Listen for the keyboard now") { Task { await model.bridge.startListening() } }
                 }
             } header: {
-                Text("Keyboard")
+                Text("Keyboard fallback")
             } footer: {
-                Text("While listening is on, the keyboard can start recording straight away; once it is off, the keyboard's first tap opens Dictate to turn it back on. The microphone stays open meanwhile, so iOS shows its orange dot and the battery runs down a little faster. Nothing is kept unless you dictate.")
+                Text("The keyboard records by itself, so you can leave this off. It is only used if recording inside the keyboard stops working: the app then listens in the background and records for the keyboard. While listening is on, iOS shows its orange dot. Nothing is kept unless you dictate.")
             }
 
             Section {
                 Button("Clear history", role: .destructive) { confirmingClear = true }
             } footer: {
-                Text("Recordings are deleted after 7 days. Text stays until you delete it.")
+                Text("Recordings made in the app are deleted after 7 days. The keyboard keeps no recordings. Text stays until you delete it.")
             }
         }
         .scrollContentBackground(.hidden)

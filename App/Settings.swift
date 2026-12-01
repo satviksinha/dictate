@@ -21,7 +21,8 @@ final class Settings {
     /// Minutes the microphone stays open for the keyboard after the last dictation. 0 means
     /// until it is turned off.
     var sessionMinutes: Int { didSet { defaults.set(sessionMinutes, forKey: "sessionMinutes2") } }
-    /// Turn listening on whenever the app is opened, so the keyboard can start without a detour.
+    /// Turn listening on whenever the app is opened, for the fallback route where the keyboard
+    /// records through the app.
     var listenOnOpen: Bool { didSet { defaults.set(listenOnOpen, forKey: "listenOnOpen") } }
     static let sessionChoices = [5, 15, 60, 240, 0]
     var openModelID: String { didSet { defaults.set(openModelID, forKey: "openModelID") } }
@@ -35,7 +36,8 @@ final class Settings {
         cleanerPreference =
             defaults.string(forKey: "cleanerPreference").flatMap(CleanerPreference.init(rawValue:)) ?? .openModel
         sessionMinutes = defaults.object(forKey: "sessionMinutes2") as? Int ?? 60
-        listenOnOpen = defaults.object(forKey: "listenOnOpen") as? Bool ?? true
+        // Off by default: the keyboard records by itself and only needs the app as a fallback.
+        listenOnOpen = defaults.object(forKey: "listenOnOpen") as? Bool ?? false
         openModelID = defaults.string(forKey: "openModelID") ?? Self.defaultOpenModelID
         openModelRevision = defaults.string(forKey: "openModelRevision") ?? Self.defaultOpenModelRevision
         downloadedModelID = defaults.string(forKey: "downloadedModelID")

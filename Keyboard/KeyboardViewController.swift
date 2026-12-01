@@ -2,8 +2,9 @@ import DictationCore
 import UIKit
 
 /// The Dictate keyboard: ordinary typing keys with a microphone in the bar above them.
-/// It cannot record by itself (iOS keeps the microphone from keyboards), so it asks the app,
-/// which listens in the background, and types what comes back after tidying it up here.
+/// It records and transcribes by itself (`InKeyboardDictation`), tidies the text with Apple's
+/// model and types it. If recording here ever fails, it asks the app instead, which listens in
+/// the background and hands the transcript back through the shared folder.
 final class KeyboardViewController: UIInputViewController {
     private enum Mode: Equatable {
         case idle
@@ -36,6 +37,14 @@ final class KeyboardViewController: UIInputViewController {
     private var timer: Timer?
     private let memory = UserDefaults(suiteName: DictateLink.group)
     private var cleaning: Task<Void, Never>?
+    /// The recorder that works inside the keyboard. Made on first use.
+    private var inKeyboard: InKeyboardDictation?
+    /// True from the mic tap until the text is typed, while the keyboard records by itself.
+    private var recordingHere = false
+    /// Set when recording inside the keyboard failed: for the rest of this keyboard session
+    /// the mic goes through the app, as it did before.
+    private var inKeyboardBroken = false
+    private static let longestRecording: TimeInterval = 5 * 60
     /// True right after a suggestion was picked, which adds a space: punctuation typed next
     /// goes before that space.
     private var autoSpace = false
@@ -98,7 +107,18 @@ final class KeyboardViewController: UIInputViewController {
         levelTimer = nil
         // Nobody is looking at the keyboard any more: do not leave a recording running.
         // The app saves what was said.
-        if mode == .recording || mode == .waitingToRecord || mode == .finishing {
+        if recordingHere {
+            // What was heard is kept in the app, uncleaned, like a recording the app made.
+            let startedAt = inKeyboard?.startedAt
+            let heard = inKeyboard?.cancel() ?? ""
+            cleaning?.cancel()
+            cleaning = nil
+            if mode != .cleaning, !heard.isEmpty, let startedAt {
+                save(raw: heard, id: UUID(), startedAt: startedAt, result: nil)
+            }
+            recordingHere = false
+            mode = .idle
+        } else if mode == .recording || mode == .waitingToRecord || mode == .finishing {
             send(.stop)
             mode = .idle
         }
@@ -111,12 +131,18 @@ final class KeyboardViewController: UIInputViewController {
             mode = .notice("Turn on Allow Full Access for Dictate in Settings, General, Keyboard, Keyboards.")
             return
         }
+        if recordingHere {
+            stopRecordingHere()
+            return
+        }
         switch mode {
         case .recording:
             send(.stop)
             mode = .finishing
         case .idle, .notice, .opening:
-            if link.readState()?.isListening(now: .now) == true {
+            if !inKeyboardBroken, InKeyboardDictation.isAllowed {
+                startRecordingHere()
+            } else if link.readState()?.isListening(now: .now) == true {
                 start()
             } else {
                 try? link.requestStart(at: .now)
@@ -128,6 +154,15 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func cancelTapped() {
+        if recordingHere {
+            // Nothing is typed or saved.
+            inKeyboard?.cancel()
+            cleaning?.cancel()
+            cleaning = nil
+            recordingHere = false
+            mode = .idle
+            return
+        }
         switch mode {
         case .waitingToRecord, .recording, .finishing:
             send(.cancel)
@@ -141,6 +176,74 @@ final class KeyboardViewController: UIInputViewController {
         default:
             break
         }
+    }
+
+    // MARK: Recording inside the keyboard
+
+    private func startRecordingHere() {
+        swappable = nil
+        preview.text = ""
+        recordingHere = true
+        mode = .waitingToRecord
+        let recorder = inKeyboard ?? InKeyboardDictation(host: view)
+        inKeyboard = recorder
+        recorder.onEvent = { [weak self] event in self?.handle(event) }
+        recorder.start(dictionary: link?.readDictionary())
+    }
+
+    private func handle(_ event: InKeyboardDictation.Event) {
+        guard recordingHere else { return }
+        switch event {
+        case .started(let microphone):
+            source.text = microphone
+            if mode == .waitingToRecord { mode = .recording }
+        case .level(let level):
+            waveform.level = level
+        case .text(let heard):
+            if mode == .recording { preview.text = heard }
+        case .failed:
+            // Recording here did not work (iOS may have closed this route). Carry out the tap
+            // through the app instead, and keep doing so until the keyboard is next loaded.
+            let startedAt = inKeyboard?.startedAt
+            let heard = inKeyboard?.cancel() ?? ""
+            inKeyboardBroken = true
+            if mode == .waitingToRecord {
+                recordingHere = false
+                mode = .idle
+                micTapped()
+            } else if mode == .recording, !heard.isEmpty, let startedAt {
+                // It broke off mid-sentence: what was heard is still tidied and typed.
+                finish(raw: heard, id: UUID(), recordedHereAt: startedAt)
+            } else if mode == .recording {
+                recordingHere = false
+                mode = .notice("Recording stopped. Tap to try again.")
+            }
+        }
+    }
+
+    private func stopRecordingHere() {
+        guard mode == .recording || mode == .waitingToRecord, let recorder = inKeyboard else { return }
+        let startedAt = recorder.startedAt ?? .now
+        mode = .finishing
+        Task { @MainActor in
+            let heard = await recorder.stop()
+            guard recordingHere, mode == .finishing else { return }
+            if heard.isEmpty {
+                recordingHere = false
+                mode = .notice("Didn't catch anything.")
+            } else {
+                finish(raw: heard, id: UUID(), recordedHereAt: startedAt)
+            }
+        }
+    }
+
+    /// Leaves a dictation the keyboard made by itself for the app's history.
+    private func save(raw: String, id: UUID, startedAt: Date, result: LinkResult?) {
+        var dictation = Dictation(
+            id: id, createdAt: startedAt, durationSeconds: Date.now.timeIntervalSince(startedAt), rawText: raw,
+            cleanupStatus: .uncleaned, hasAudio: false)
+        if let result { dictation.apply(result) }
+        try? link?.writeDictation(dictation)
     }
 
     private func start() {
@@ -170,6 +273,14 @@ final class KeyboardViewController: UIInputViewController {
     /// Reads what the app last said and moves on accordingly. Called on every change the app
     /// announces, and twice a second so a silent app is noticed.
     private func refresh() {
+        if recordingHere {
+            if mode == .recording, let startedAt = inKeyboard?.startedAt,
+                Date.now.timeIntervalSince(startedAt) > Self.longestRecording
+            {
+                stopRecordingHere()
+            }
+            return
+        }
         guard let link else { return }
         let now = Date.now
         let latest = link.readState()
@@ -235,7 +346,7 @@ final class KeyboardViewController: UIInputViewController {
 
     /// Tidies the transcript with Apple's model, which runs inside iOS and so works from a
     /// keyboard, then types the result. If the tidy-up fails or is rejected, the transcript is typed.
-    private func finish(raw: String, id: UUID) {
+    private func finish(raw: String, id: UUID, recordedHereAt: Date? = nil) {
         memory?.set(id.uuidString, forKey: "lastTyped")
         preview.text = raw
         mode = .cleaning
@@ -255,10 +366,15 @@ final class KeyboardViewController: UIInputViewController {
             cleaning = nil
             let typed = type(result.text)
             swappable = result.text == raw ? nil : (typed, raw)
-            try? link?.writeResult(
-                LinkResult(
-                    dictationID: id, run: result, cleanerName: AppleCleaner.isAvailable ? "apple" : nil,
-                    seconds: Date.now.timeIntervalSince(started)))
+            let outcome = LinkResult(
+                dictationID: id, run: result, cleanerName: AppleCleaner.isAvailable ? "apple" : nil,
+                seconds: Date.now.timeIntervalSince(started))
+            if let recordedHereAt {
+                save(raw: raw, id: id, startedAt: recordedHereAt, result: outcome)
+                recordingHere = false
+            } else {
+                try? link?.writeResult(outcome)
+            }
             mode = .idle
             updateTyping()
         }
@@ -445,7 +561,7 @@ final class KeyboardViewController: UIInputViewController {
         working ? spinner.startAnimating() : spinner.stopAnimating()
         waveform.isWaiting = mode != .recording
         source.isHidden = mode != .recording
-        if mode == .recording, levelTimer == nil {
+        if mode == .recording, levelTimer == nil, !recordingHere {
             levelTimer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in
                 MainActor.assumeIsolated {
                     guard let self, let link = self.link else { return }

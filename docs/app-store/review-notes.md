@@ -14,12 +14,12 @@ How to test the app:
 How to test the keyboard:
 1. Settings > General > Keyboard > Keyboards > Add New Keyboard > Dictate, then turn on Allow Full Access.
 2. In Messages or Notes, switch to the Dictate keyboard with the globe key.
-3. Tap the microphone on the keyboard. The first time, Dictate opens to start listening; go back to Messages.
-4. Tap the microphone again, speak, tap the check mark. The cleaned text is typed.
+3. Tap the microphone on the keyboard, speak, tap the check mark. The cleaned text is typed. The app does not need to be open.
 
 Why the keyboard works this way:
-- iOS doesn't give keyboard extensions the microphone. The Dictate app records instead, and the keyboard asks it to start and stop through the App Group folder they share. This is the only reason the keyboard asks for Full Access. Typing with the keyboard works without Full Access.
-- For the keyboard to reach it, the app keeps an audio session open in the background for a listening period the user sets (an hour by default). The orange microphone indicator shows the whole time, and the user can turn listening off on the app's main screen or in Settings. Audio is only kept between the user's tap on the microphone and their tap on the check mark.
+- The keyboard records with a WKWebView that it owns: the page calls getUserMedia, and the audio goes to Apple's SpeechAnalyzer inside the keyboard. The user grants the microphone in the Dictate app first. The orange microphone indicator shows while it records. No audio is saved or sent anywhere.
+- The keyboard asks for Full Access for the microphone and for the App Group folder it shares with the app (the personal dictionary and the text of keyboard dictations). Typing with the keyboard works without Full Access.
+- Fallback, off by default: if recording inside the keyboard fails, the app can record for the keyboard. It then keeps an audio session open in the background for a period the user sets, and the user can turn it off on the app's main screen or in Settings.
 - The keyboard cleans text with Apple's Foundation Models framework, which works inside an extension.
 
 Network use: only the optional model download from huggingface.co, started by the user in Settings, and the speech model iOS downloads itself.
@@ -28,10 +28,10 @@ Source code: https://github.com/satviksinha/dictate
 
 ## If App Review rejects the keyboard under 4.4.1
 
-The keyboard opens the app on the first microphone tap, which guideline 4.4.1 forbids ("launch other apps besides Settings"). Wispr Flow's keyboard does the same in some cases and is on the App Store, so this build is submitted as it is. If it is rejected, build the keyboard that never opens the app:
+The keyboard normally never opens the app: it records by itself. Only its fallback opens the app, when recording inside the keyboard has failed, which guideline 4.4.1 forbids ("launch other apps besides Settings"). Wispr Flow's keyboard does the same in some cases and is on the App Store, so this build is submitted as it is. If it is rejected, build the keyboard that never opens the app:
 
 ```bash
 xcodebuild -scheme Dictate DICTATE_KEYBOARD_OPENS_APP=NO archive
 ```
 
-That keyboard says "Open the Dictate app to start listening, then come back here." The dictation starts on its own when the user comes back within 30 seconds. In the notes above, replace keyboard step 3 with: "Open the Dictate app once and return to Messages. The app is now listening for the keyboard."
+In the fallback, that keyboard says "Open the Dictate app to start listening, then come back here." The dictation starts on its own when the user comes back within 30 seconds.

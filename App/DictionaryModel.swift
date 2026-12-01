@@ -22,6 +22,12 @@ final class DictionaryModel {
             try? store.save(PersonalDictionary(entries: entries))
         }
         snapshot.set(PersonalDictionary(entries: entries))
+        share()
+    }
+
+    /// The keyboard transcribes by itself, so it needs its own copy of the dictionary.
+    private func share() {
+        try? DictateLink.link?.writeDictionary(PersonalDictionary(entries: entries))
     }
 
     /// Safe to call from any thread.
@@ -48,6 +54,7 @@ final class DictionaryModel {
         let dictionary = PersonalDictionary(entries: entries)
         try? store.save(dictionary)
         snapshot.set(dictionary)
+        share()
     }
 
     private final class Snapshot: @unchecked Sendable {
