@@ -47,3 +47,7 @@ The English model's data, as Hex acknowledges it (from Hex's `ios/docs/acknowled
   Copyright 1997 by Princeton University, all rights reserved, provided "as is" without
   warranties (the full notice is in the app); its other sources are public domain.
 
+
+## Unicode emoji data
+
+The emoji index (`Packages/TypingModel/Sources/TypingModel/Resources/emoji-index-en.txt`, built by Hex from Unicode's emoji-test.txt 18.0 and CLDR 49) is under the Unicode License v3; the full text is in `Packages/TypingModel/Sources/TypingModel/Resources/LICENSE-Unicode.txt`.

@@ -39,6 +39,14 @@ final class KeyboardViewController: UIInputViewController {
     private let memory = UserDefaults(suiteName: DictateLink.group)
     private lazy var typing = TypingAssistant(memory: memory)
     private let haptics = UIImpactFeedbackGenerator(style: .light)
+
+    /// The emoji keyboard: off, browsing the panel, or searching with the keys.
+    private enum EmojiMode: Equatable { case off, browsing, searching }
+    private var emojiMode: EmojiMode = .off { didSet { render() } }
+    private lazy var emojiRecents = EmojiRecents(defaults: memory)
+    private lazy var emojiPanel: EmojiPanel? = typing.emojiIndex.map { EmojiPanel(index: $0, recents: emojiRecents) }
+    private lazy var emojiSearch: EmojiSearchBar? = typing.emojiIndex.map { EmojiSearchBar(index: $0, recents: emojiRecents) }
+    private var barContents: [UIView] = []
     private var cleaning: Task<Void, Never>?
     /// The recorder that works inside the keyboard. Made on first use.
     private var inKeyboard: InKeyboardDictation?
@@ -490,6 +498,22 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func handle(_ key: KeyPad.Key) {
+        if emojiMode == .searching, let search = emojiSearch {
+            // The keys type into the emoji search, not the document.
+            switch key {
+            case .character(let character): search.update(search.query + character)
+            case .space: search.update(search.query + " ")
+            case .delete, .deleteWord: search.update(String(search.query.dropLast()))
+            case .ret, .emoji: emojiMode = .browsing
+            default: break
+            }
+            return
+        }
+        if key == .emoji {
+            emojiPanel?.refresh()
+            emojiMode = .browsing
+            return
+        }
         swappable = nil
         if case .notice = mode { mode = .idle }
         let proxy = textDocumentProxy
@@ -532,7 +556,7 @@ final class KeyboardViewController: UIInputViewController {
             deleteWord()
         case .moveCursor(let offset):
             proxy.adjustTextPosition(byCharacterOffset: offset)
-        case .shift, .face:
+        case .shift, .face, .emoji:
             break
         }
         lastKeyWasSpace = key == .space
@@ -656,6 +680,12 @@ final class KeyboardViewController: UIInputViewController {
             button.addAction(UIAction { _ in action() }, for: .touchUpInside)
             return button
         }
+        if let emoji = found.emoji {
+            suggestionRow.addArrangedSubview(button(emoji) { [weak self] in
+                self?.textDocumentProxy.insertText(emoji + " ")
+                self?.updateTyping()
+            })
+        }
         if let typed = found.typed {
             // Keeps exactly what was typed, and remembers it.
             suggestionRow.addArrangedSubview(button("“\(typed)”") { [weak self] in
@@ -703,7 +733,14 @@ final class KeyboardViewController: UIInputViewController {
 
     private func render() {
         let busy = isBusy
-        keyPad.isHidden = busy
+        keyPad.isHidden = busy || emojiMode == .browsing
+        emojiPanel?.isHidden = busy || emojiMode != .browsing
+        emojiSearch?.isHidden = busy || emojiMode != .searching
+        barContents.forEach { $0.isHidden = emojiMode == .searching && !busy }
+        if emojiMode == .searching {
+            keyPad.face = .letters
+            keyPad.shift = .off
+        }
         panel.isHidden = !busy
         mic.isHidden = busy
         done.isHidden = !busy
@@ -857,6 +894,20 @@ final class KeyboardViewController: UIInputViewController {
         let bar = UIStackView(arrangedSubviews: [leading, middle, trailing])
         bar.spacing = 6
         bar.alignment = .fill
+        barContents = [leading, middle, trailing]
+        if let emojiSearch {
+            emojiSearch.isHidden = true
+            emojiSearch.onEmoji = { [weak self] emoji in self?.textDocumentProxy.insertText(emoji) }
+            emojiSearch.onDone = { [weak self] in self?.emojiMode = .browsing }
+            emojiSearch.translatesAutoresizingMaskIntoConstraints = false
+            bar.addSubview(emojiSearch)
+            NSLayoutConstraint.activate([
+                emojiSearch.leadingAnchor.constraint(equalTo: bar.leadingAnchor),
+                emojiSearch.trailingAnchor.constraint(equalTo: bar.trailingAnchor),
+                emojiSearch.topAnchor.constraint(equalTo: bar.topAnchor),
+                emojiSearch.bottomAnchor.constraint(equalTo: bar.bottomAnchor),
+            ])
+        }
 
         // Recording panel, shown in place of the keys.
         // Like Wispr: the waveform, then "Listening" and the microphone's name, centred.
@@ -904,7 +955,19 @@ final class KeyboardViewController: UIInputViewController {
         }
 
         let keys = UIView()
-        for view in [keyPad, panel] {
+        var keyViews: [UIView] = [keyPad, panel]
+        if let emojiPanel {
+            keyViews.append(emojiPanel)
+            emojiPanel.isHidden = true
+            emojiPanel.onEmoji = { [weak self] emoji in self?.textDocumentProxy.insertText(emoji) }
+            emojiPanel.onDelete = { [weak self] in self?.textDocumentProxy.deleteBackward() }
+            emojiPanel.onClose = { [weak self] in self?.emojiMode = .off }
+            emojiPanel.onSearch = { [weak self] in
+                self?.emojiSearch?.update("")
+                self?.emojiMode = .searching
+            }
+        }
+        for view in keyViews {
             view.translatesAutoresizingMaskIntoConstraints = false
             keys.addSubview(view)
             NSLayoutConstraint.activate([

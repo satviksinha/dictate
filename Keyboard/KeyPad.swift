@@ -14,6 +14,8 @@ final class KeyPad: UIView {
         case deleteWord
         /// Moves the cursor by this many characters (dragging on the space bar).
         case moveCursor(Int)
+        /// Opens the emoji panel.
+        case emoji
     }
 
     enum Face: Equatable {
@@ -104,7 +106,7 @@ final class KeyPad: UIView {
             return [
                 chars("qwertyuiop"), chars("asdfghjkl"),
                 [.shift] + chars("zxcvbnm") + [.delete],
-                [.face(.numbers), .space, .ret],
+                [.face(.numbers), .emoji, .space, .ret],
             ]
         case .numbers:
             return [
@@ -165,7 +167,13 @@ final class KeyPad: UIView {
                         + line([row[row.count - 1]], widths: [side], from: Self.margin + width - side, y: y))
             default:
                 let edge = unit * 2.5
-                placed.append(line(row, widths: [edge, width - 2 * edge - 2 * gap, edge], from: Self.margin, y: y))
+                if row.count == 4 {
+                    // 123 and emoji share the left edge's room, as on Apple's keyboard.
+                    let small = (edge - gap) / 2 + unit * 0.15
+                    placed.append(line(row, widths: [small, small, width - 2 * small - edge - 3 * gap, edge], from: Self.margin, y: y))
+                } else {
+                    placed.append(line(row, widths: [edge, width - 2 * edge - 2 * gap, edge], from: Self.margin, y: y))
+                }
             }
         }
         rows = placed
@@ -512,6 +520,8 @@ final class KeyPad: UIView {
             case .symbols: "#+="
             }
             draw(text: title, size: 16, in: frame, ink: ink)
+        case .emoji:
+            draw(symbol: "face.smiling", in: frame, ink: ink)
         case .deleteWord, .moveCursor:
             break
         }
@@ -551,6 +561,7 @@ final class KeyPad: UIView {
                 case .face(.letters): "letters"
                 case .face(.numbers): "numbers"
                 case .face(.symbols): "symbols"
+                case .emoji: "emoji"
                 case .deleteWord, .moveCursor: ""
                 }
                 return element

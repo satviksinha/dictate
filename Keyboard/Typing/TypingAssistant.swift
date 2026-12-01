@@ -31,13 +31,15 @@ struct SystemSpellChecker: @preconcurrency SpellChecking {
 
 /// What the strip above the keys offers for the word being typed.
 struct Suggestions: Equatable {
+    /// An emoji for the word just finished ("pizza " offers 🍕).
+    var emoji: String?
     /// What was typed, shown in quotes when a correction is waiting, so it can be kept.
     var typed: String?
     /// The word that space will type: the waiting correction, shown bold.
     var correction: String?
     var others: [String] = []
 
-    var isEmpty: Bool { typed == nil && correction == nil && others.isEmpty }
+    var isEmpty: Bool { typed == nil && correction == nil && others.isEmpty && emoji == nil }
 }
 
 /// The keyboard's typing smarts: text replacements, contact names, autocorrect on space and
@@ -61,6 +63,8 @@ final class TypingAssistant {
     private var checker = SystemSpellChecker(known: [])
     /// The English word model, memory-mapped (about 3.6 MB of file, little of it resident).
     private let english = EnglishTyping()
+    /// The emoji catalog, memory-mapped; read for the panel and for the strip's emoji.
+    let emojiIndex = EmojiIndex()
     /// Where each letter of the word being typed was tapped. Empty when the word wasn't typed
     /// here letter by letter (pasted, dictated, typed before the keyboard opened).
     private var taps: [CGPoint] = []
@@ -200,7 +204,8 @@ final class TypingAssistant {
         guard !word.isEmpty else {
             // After a space: the likeliest next words.
             guard let previous, !previous.isEmpty, let english else { return Suggestions() }
-            return Suggestions(others: english.nextWords(after: previous, limit: 3).map {
+            let emoji = emojiIndex?.emoji(for: previous).first
+            return Suggestions(emoji: emoji, others: english.nextWords(after: previous, limit: emoji == nil ? 3 : 2).map {
                 smartQuotes ? $0.replacingOccurrences(of: "'", with: "’") : $0
             })
         }
