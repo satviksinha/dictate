@@ -7,6 +7,7 @@ import Foundation
 public final class EnglishTyping: @unchecked Sendable {
     let model: TypingDecoderModel
     private let decoder: TypingDecoder
+    private let swipe: SwipeDecoder
     /// Proper spellings of words the model keeps lowercase ("chatgpt" is "ChatGPT").
     private let spellings: [String: String]
 
@@ -17,6 +18,7 @@ public final class EnglishTyping: @unchecked Sendable {
         else { return nil }
         self.model = model
         decoder = TypingDecoder(model: model)
+        swipe = SwipeDecoder(model: model)
         var spellings: [String: String] = [:]
         if let url = Bundle.module.url(forResource: "en", withExtension: "spellings"),
             let text = try? String(contentsOf: url, encoding: .utf8)
@@ -69,6 +71,15 @@ public final class EnglishTyping: @unchecked Sendable {
         return Decision(
             replacement: decision.replacement.map { spelled($0) },
             readings: decision.readings.map { spelled($0.text) })
+    }
+
+    /// Reads a finger's path across the letter keys as words, best first. `times` are the
+    /// touches' timestamps, which let pauses count as letters. Empty when the path is too short.
+    public func swipe(path: [CGPoint], times: [TimeInterval]?, previous: String?, keys: Keys, limit: Int = 4) -> [String] {
+        let geometry = TypingDecoder.Keys(
+            centres: keys.centres, pitch: keys.pitch, bottomRowY: keys.bottomRowY, space: keys.space)
+        return swipe.decode(path, times: times, keys: geometry, previous: previous?.lowercased(), limit: limit)
+            .map { spelled($0.text) }
     }
 
     /// Words that finish `prefix`, likeliest first given the word before.

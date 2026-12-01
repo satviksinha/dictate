@@ -62,6 +62,32 @@ func taps(_ word: String, _ keys: EnglishTyping.Keys) -> [CGPoint] { word.map { 
         #expect(decision?.replacement == nil)
     }
 
+    /// A path through the letters' centres, with points every few points in between.
+    private func path(_ word: String) -> [CGPoint] {
+        var points: [CGPoint] = []
+        let centres = word.map { keys.centres[$0]! }
+        for (a, b) in zip(centres, centres.dropFirst()) {
+            for step in 0..<8 {
+                let t = CGFloat(step) / 8
+                points.append(CGPoint(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t))
+            }
+        }
+        points.append(centres.last!)
+        return points
+    }
+
+    @Test func swipesAreRead() {
+        for word in ["hello", "keyboard", "thanks", "tomorrow"] {
+            #expect(typing.swipe(path: path(word), times: nil, previous: nil, keys: keys).first == word, "\(word)")
+        }
+        #expect(typing.swipe(path: path("you"), times: nil, previous: "thank", keys: keys).first == "you")
+    }
+
+    @Test func aTapIsNotASwipe() {
+        let point = keys.centres["a"]!
+        #expect(typing.swipe(path: [point, point], times: nil, previous: nil, keys: keys).isEmpty)
+    }
+
     @Test func completionsAndNextWords() {
         #expect(typing.completions(of: "tomor", after: "see you").contains("tomorrow"))
         #expect(!typing.nextWords(after: "thank").isEmpty)

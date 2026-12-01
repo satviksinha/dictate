@@ -495,6 +495,17 @@ final class KeyboardViewController: UIInputViewController {
         let proxy = textDocumentProxy
         let before = proxy.documentContextBeforeInput
         if key != .delete { typing.forgetCorrection() }
+        // Delete straight after a swipe takes the whole swiped word, as Apple's keyboard does.
+        if key == .delete, let swipe = typing.lastSwipe,
+            TypingRules.currentWord(before: before) == swipe.word, before?.hasSuffix(swipe.word) == true
+        {
+            for _ in swipe.word { proxy.deleteBackward() }
+            typing.forgetSwipe()
+            lastKeyWasSpace = false
+            updateTyping()
+            return
+        }
+        typing.forgetSwipe()
         switch key {
         case .character(let character):
             if autoSpace, ".,?!:;".contains(character), before?.last == " " { proxy.deleteBackward() }
@@ -526,6 +537,28 @@ final class KeyboardViewController: UIInputViewController {
         }
         lastKeyWasSpace = key == .space
         autoSpace = false
+        updateTyping()
+    }
+
+    /// Types the word a swipe drew, with a space before it when it follows another word.
+    private func swiped(_ points: [CGPoint], times: [TimeInterval]) {
+        swappable = nil
+        if case .notice = mode { mode = .idle }
+        let proxy = textDocumentProxy
+        typing.forgetCorrection()
+        // A word half typed and then swiped after is ended first.
+        if !TypingRules.currentWord(before: proxy.documentContextBeforeInput).isEmpty { proxy.insertText(" ") }
+        let before = proxy.documentContextBeforeInput ?? ""
+        let capital = keyPad.shift != .off
+        guard let word = typing.readSwipe(
+            points, times: times, previous: previousWord, keys: letterKeys, capital: capital, smartQuotes: smartQuotes)
+        else { return }
+        if let last = before.last, !last.isWhitespace, !"([{“‘\"'/@#".contains(last) { proxy.insertText(" ") }
+        proxy.insertText(keyPad.shift == .locked ? word.uppercased() : word)
+        if keyPad.shift == .once { keyPad.shift = .off }
+        lastKeyWasSpace = false
+        autoSpace = false
+        UIDevice.current.playInputClick()
         updateTyping()
     }
 
@@ -643,6 +676,14 @@ final class KeyboardViewController: UIInputViewController {
     private func use(_ suggestion: String, replacing word: String) {
         let proxy = textDocumentProxy
         guard TypingRules.currentWord(before: proxy.documentContextBeforeInput) == word else { return }
+        if let swipe = typing.lastSwipe, swipe.word == word {
+            // Another reading of a swipe: swap the word, and leave the cursor after it.
+            for _ in word { proxy.deleteBackward() }
+            proxy.insertText(suggestion)
+            typing.forgetSwipe()
+            updateTyping()
+            return
+        }
         for _ in word { proxy.deleteBackward() }
         proxy.insertText(suggestion + " ")
         autoSpace = true
@@ -854,6 +895,7 @@ final class KeyboardViewController: UIInputViewController {
 
         keyPad.onKey = { [weak self] key in self?.handle(key) }
         keyPad.onCharacterTap = { [weak self] point in self?.typing.noteTap(point) }
+        keyPad.onSwipe = { [weak self] points, times in self?.swiped(points, times: times) }
         // A light tap on every key, as Apple's keyboard gives. iOS only lets a keyboard with
         // Full Access use the haptic engine.
         keyPad.onTouchDown = { [weak self] in
