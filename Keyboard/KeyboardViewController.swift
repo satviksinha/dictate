@@ -120,7 +120,7 @@ final class KeyboardViewController: UIInputViewController {
                 start()
             } else {
                 try? link.requestStart(at: .now)
-                mode = open(DictateLink.listenURL) ? .opening : .notice("Open the Dictate app once, then come back and tap again.")
+                mode = open(DictateLink.listenURL) ? .opening : .notice(Self.openAppNotice)
             }
         case .waitingToRecord, .finishing, .cleaning:
             break
@@ -191,7 +191,7 @@ final class KeyboardViewController: UIInputViewController {
                 start()
             } else if waited > 6, !listening {
                 link.clearStartRequest()
-                mode = .notice("Open the Dictate app once, then come back and tap again.")
+                mode = .notice(Self.openAppNotice)
             }
         case .waitingToRecord:
             if state?.phase == .recording {
@@ -286,9 +286,30 @@ final class KeyboardViewController: UIInputViewController {
         proxy.insertText((swap.typed.hasPrefix(" ") ? " " : "") + swap.raw)
     }
 
+    /// What to say when listening is off and the keyboard won't open the app itself.
+    private static let openAppNotice: String = {
+        #if KEYBOARD_OPENS_APP_NO
+            "Open the Dictate app to start listening, then come back here."
+        #else
+            "Open the Dictate app once, then come back and tap again."
+        #endif
+    }()
+
     /// Opens the app. A keyboard has no supported way to do this, so it reaches the hosting
     /// process's application object through the responder chain, as other dictation keyboards do.
+    /// App Review's keyboard rules (4.4.1) forbid launching other apps, so a build with
+    /// `DICTATE_KEYBOARD_OPENS_APP=NO` leaves this out and asks the user to open the app instead.
+    /// The start request is still written, so the dictation begins when they come back.
     private func open(_ url: URL) -> Bool {
+        #if KEYBOARD_OPENS_APP_NO
+            return false
+        #else
+            return openThroughResponderChain(url)
+        #endif
+    }
+
+    #if !KEYBOARD_OPENS_APP_NO
+    private func openThroughResponderChain(_ url: URL) -> Bool {
         let selector = NSSelectorFromString("openURL:options:completionHandler:")
         var responder: UIResponder? = self
         while let current = responder {
@@ -302,6 +323,7 @@ final class KeyboardViewController: UIInputViewController {
         }
         return false
     }
+    #endif
 
     // MARK: Typing
 

@@ -92,6 +92,10 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(BUNDLE_PREFIX).dictate.keyboard
         SKIP_INSTALL: YES
+        # NO builds a keyboard that never opens the app itself (App Review 4.4.1); it asks the
+        # user to open Dictate instead. Override per build: xcodebuild DICTATE_KEYBOARD_OPENS_APP=NO
+        DICTATE_KEYBOARD_OPENS_APP: "YES"
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) KEYBOARD_OPENS_APP_$(DICTATE_KEYBOARD_OPENS_APP)
     info:
       path: Keyboard/Info.plist
       properties:
