@@ -104,6 +104,26 @@ final class TypingAssistant {
 
     private var protected: Set<String> { names.union(dictionaryTerms).union(kept).union(replacements.shortcuts) }
 
+    /// The word a swipe just typed and the other readings of it, while it is still the word
+    /// before the cursor: the strip offers the others, and delete takes the whole word.
+    private(set) var lastSwipe: (word: String, others: [String])?
+
+    /// Reads a swipe as a word. nil when nothing fits.
+    func readSwipe(_ points: [CGPoint], times: [TimeInterval], previous: String?, keys: EnglishTyping.Keys?, capital: Bool,
+                   smartQuotes: Bool) -> String? {
+        guard let english, let keys else { return nil }
+        let words = english.swipe(path: points, times: times, previous: previous, keys: keys, limit: 4).map { word in
+            let curled = smartQuotes ? word.replacingOccurrences(of: "'", with: "’") : word
+            return capital ? curled.prefix(1).uppercased() + curled.dropFirst() : curled
+        }
+        guard let best = words.first else { return nil }
+        lastSwipe = (best, Array(words.dropFirst().prefix(3)))
+        taps = []
+        return best
+    }
+
+    func forgetSwipe() { lastSwipe = nil }
+
     /// Notes where a letter was aimed, before the letter is typed.
     func noteTap(_ point: CGPoint) { pendingTap = point }
     private var pendingTap: CGPoint?
@@ -174,6 +194,9 @@ final class TypingAssistant {
     func suggestions(
         for word: String, previous: String?, keys: EnglishTyping.Keys?, autocorrects: Bool, smartQuotes: Bool
     ) -> Suggestions {
+        if let swipe = lastSwipe, swipe.word == word {
+            return Suggestions(others: swipe.others)
+        }
         guard !word.isEmpty else {
             // After a space: the likeliest next words.
             guard let previous, !previous.isEmpty, let english else { return Suggestions() }

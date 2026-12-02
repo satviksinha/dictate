@@ -30,6 +30,8 @@ final class KeyPad: UIView {
     var onTouchDown: (() -> Void)?
     /// Where the finger was when a character key typed, in this view's points.
     var onCharacterTap: ((CGPoint) -> Void)?
+    /// A finger drawn across the letters: its path and the time of each point.
+    var onSwipe: (([CGPoint], [TimeInterval]) -> Void)?
 
     var face: Face = .letters { didSet { if face != oldValue { rebuild() } } }
     var shift: Shift = .off { didSet { if shift != oldValue { setNeedsDisplay() } } }
@@ -49,6 +51,8 @@ final class KeyPad: UIView {
         case accents(Placed, options: [String], chosen: Int)
         /// Dragging on the space bar: moving the cursor.
         case cursor(lastX: CGFloat)
+        /// Drawing a word across the letters.
+        case swipe(points: [CGPoint], times: [TimeInterval])
     }
 
     private var rows: [[Placed]] = []
@@ -61,6 +65,8 @@ final class KeyPad: UIView {
     private var deletesSoFar = 0
     private var lastShiftTap = Date.distantPast
     private let popup = KeyPopup()
+    /// The line a swipe leaves behind the finger.
+    private let trail = CAShapeLayer()
 
     static let rowHeight: CGFloat = 42
     static let rowGap: CGFloat = 11
@@ -79,6 +85,12 @@ final class KeyPad: UIView {
         clipsToBounds = false
         popup.isUserInteractionEnabled = false
         addSubview(popup)
+        trail.fillColor = nil
+        trail.strokeColor = UIColor(red: 1, green: 0.54, blue: 0.24, alpha: 0.85).cgColor
+        trail.lineWidth = 7
+        trail.lineCap = .round
+        trail.lineJoin = .round
+        layer.addSublayer(trail)
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
@@ -229,6 +241,14 @@ final class KeyPad: UIView {
                     stopRepeatingDelete()
                     self.touches[id] = nil
                     onKey?(.deleteWord)
+                } else if case .character = placed.key, face == .letters,
+                    hypot(point.x - start.x, point.y - start.y) > placed.frame.width * 0.9, self.touches.count == 1
+                {
+                    // Moving across the letters draws a word.
+                    holdTimers.removeValue(forKey: id)?.invalidate()
+                    popup.hide()
+                    self.touches[id] = .swipe(points: [start, point], times: [touch.timestamp - 0.05, touch.timestamp])
+                    drawTrail([start, point])
                 } else if case .character = placed.key, let moved = key(at: point), moved.frame != placed.frame,
                     abs(point.y - start.y) < Self.rowHeight
                 {
@@ -244,9 +264,39 @@ final class KeyPad: UIView {
                 popup.choose(chosen)
             case .cursor:
                 moveCursor(id, to: point.x)
+            case .swipe(var points, var times):
+                for sample in event?.coalescedTouches(for: touch) ?? [touch] {
+                    points.append(sample.location(in: self))
+                    times.append(sample.timestamp)
+                }
+                self.touches[id] = .swipe(points: points, times: times)
+                drawTrail(points)
             }
         }
         setNeedsDisplay()
+    }
+
+    private func drawTrail(_ points: [CGPoint]) {
+        let path = UIBezierPath()
+        // The last stretch only, so the line follows the finger instead of filling the keys.
+        let recent = points.suffix(28)
+        guard let first = recent.first else { return }
+        path.move(to: first)
+        recent.dropFirst().forEach { path.addLine(to: $0) }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        trail.opacity = 1
+        trail.path = path.cgPath
+        CATransaction.commit()
+    }
+
+    private func clearTrail() {
+        let fade = CABasicAnimation(keyPath: "opacity")
+        fade.fromValue = 1
+        fade.toValue = 0
+        fade.duration = 0.25
+        trail.add(fade, forKey: "fade")
+        trail.opacity = 0
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
@@ -267,6 +317,9 @@ final class KeyPad: UIView {
                 onKey?(.character(options[chosen]))
             case .cursor:
                 break
+            case .swipe(let points, let times):
+                clearTrail()
+                onSwipe?(points, times)
             }
         }
         if self.touches.isEmpty { popup.hide() }
@@ -282,6 +335,7 @@ final class KeyPad: UIView {
         }
         stopRepeatingDelete()
         popup.hide()
+        clearTrail()
         setNeedsDisplay()
     }
 
