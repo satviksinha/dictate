@@ -1,14 +1,23 @@
 // Draws the five frames of the setup guide that floats over iOS Settings (Picture in Picture).
-// Usage: swift make.swift <out-dir>   then see make.sh, which joins them into the video.
+// Usage: swift make.swift <out-dir> [dark|light]   then see make.sh, which joins them into the video.
+// Dark matches the Ink theme, light the Paper theme.
 
 import AppKit
 
 let steps = ["Tap Keyboards", "Turn on Dictate", "Turn on Allow Full Access", "Tap Allow", "Come back to Dictate"]
 let size = NSSize(width: 720, height: 480)
-let slate = NSColor(srgbRed: 0.075, green: 0.086, blue: 0.098, alpha: 1)
-let ink = NSColor(srgbRed: 0.91, green: 0.92, blue: 0.93, alpha: 1)
-let muted = NSColor(srgbRed: 0.60, green: 0.63, blue: 0.66, alpha: 1)
-let orange = NSColor(srgbRed: 1.0, green: 0.54, blue: 0.24, alpha: 1)
+func hex(_ value: UInt32) -> NSColor {
+    NSColor(srgbRed: CGFloat((value >> 16) & 0xFF) / 255, green: CGFloat((value >> 8) & 0xFF) / 255,
+            blue: CGFloat(value & 0xFF) / 255, alpha: 1)
+}
+let light = CommandLine.arguments.count > 2 && CommandLine.arguments[2] == "light"
+// Ground, text, muted text, the orange fill, orange text, ink on orange.
+let slate = light ? hex(0xFFFFFF) : hex(0x16181B)
+let ink = light ? hex(0x131619) : hex(0xF3F1EC)
+let muted = light ? hex(0x6B7076) : hex(0x8E949B)
+let orange = hex(0xFF8A3D)
+let orangeText = light ? hex(0xC2560F) : hex(0xFF9A55)
+let onOrange = hex(0x131619)
 let out = URL(fileURLWithPath: CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : ".")
 
 func draw(current: Int) -> Data {
@@ -30,7 +39,7 @@ func draw(current: Int) -> Data {
     }
     let title = NSAttributedString(
         string: "Set up Dictate",
-        attributes: [.font: NSFont.systemFont(ofSize: 30, weight: .semibold), .foregroundColor: orange])
+        attributes: [.font: NSFont.systemFont(ofSize: 30, weight: .semibold), .foregroundColor: orangeText])
     title.draw(at: NSPoint(x: 120, y: 402))
 
     for (index, step) in steps.enumerated() {
@@ -43,7 +52,7 @@ func draw(current: Int) -> Data {
             orange.setFill()
             circle.fill()
         } else {
-            (isDone ? orange.withAlphaComponent(0.5) : muted.withAlphaComponent(0.5)).setStroke()
+            (isDone ? orangeText.withAlphaComponent(0.6) : muted.withAlphaComponent(0.5)).setStroke()
             circle.lineWidth = 2.5
             circle.stroke()
         }
@@ -51,7 +60,7 @@ func draw(current: Int) -> Data {
             string: isDone ? "✓" : "\(index + 1)",
             attributes: [
                 .font: NSFont.systemFont(ofSize: 26, weight: .bold),
-                .foregroundColor: isCurrent ? slate : (isDone ? orange.withAlphaComponent(0.7) : muted),
+                .foregroundColor: isCurrent ? onOrange : (isDone ? orangeText.withAlphaComponent(0.8) : muted),
             ])
         let numberSize = number.size()
         number.draw(at: NSPoint(x: badge.midX - numberSize.width / 2, y: badge.midY - numberSize.height / 2))

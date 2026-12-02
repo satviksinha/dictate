@@ -51,6 +51,8 @@ final class OnboardingModel {
     /// Re-reads what the user has set up. Cheap; called on every return to the app and while
     /// the keyboard steps are showing.
     func refresh() {
+        // Back in the app: the floating guide has done its job everywhere but its own screen.
+        if !(isShowing && flow.step == .keyboardSetup), guide.isFloating { guide.stop() }
         microphoneGranted = usesFakes ? microphoneGranted : AppleTranscriber.microphoneGranted
         let link = DictateLink.link
         keyboardOnScreen = link?.keyboardPresent(now: .now) == true
@@ -75,6 +77,7 @@ final class OnboardingModel {
     }
 
     func finish() {
+        guide.stop()
         defaults.set(true, forKey: "onboardingDone")
         isShowing = false
         showsEveryStep = false
