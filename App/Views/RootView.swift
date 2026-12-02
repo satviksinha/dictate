@@ -4,6 +4,7 @@ struct RootView: View {
     let model: AppModel
     @Environment(\.scenePhase) private var scenePhase
     @State private var startedInOnboarding = AppModel.shared.onboarding.isShowing
+    @State private var tab = HomeTab.home
 
     var body: some View {
         ZStack {
@@ -35,72 +36,75 @@ struct RootView: View {
     }
 
     private var home: some View {
-        NavigationStack {
-            VStack(spacing: 12) {
-                SetupCard(model: model)
-                RecordView(model: model)
-                    .frame(maxHeight: .infinity)
-                HistoryList(model: model)
-                    .frame(maxHeight: .infinity)
-            }
-            .padding(.horizontal, 16)
-            .background(Theme.background)
-            .navigationTitle("Dictate")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    NavigationLink {
-                        SettingsView(model: model)
-                    } label: {
-                        Image(systemName: "gearshape")
-                    }
-                    .accessibilityLabel("Settings")
+        ZStack(alignment: .bottom) {
+            Group {
+                switch tab {
+                case .home: NavigationStack { HomeView(model: model) }
+                case .settings: NavigationStack { SettingsView(model: model) }
                 }
             }
-            .navigationDestination(for: UUID.self) { id in
-                DictationDetailView(model: model, id: id)
-            }
+            TabBar(tab: $tab) { model.startDictation() }
+        }
+        .background(Theme.background)
+        .sheet(isPresented: recorderShown) {
+            RecordingSheet(model: model)
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
+                .presentationBackground(Theme.background)
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { model.onboarding.refresh() }
         }
     }
+
+    private var recorderShown: Binding<Bool> {
+        Binding(get: { model.showsRecorder }, set: { model.showsRecorder = $0 })
+    }
 }
 
-/// A reminder on the home screen for setup that was skipped or is still under way.
-private struct SetupCard: View {
-    let model: AppModel
+enum HomeTab { case home, settings }
+
+/// The bar along the bottom: Home, the mic, Settings, on glass.
+private struct TabBar: View {
+    @Binding var tab: HomeTab
+    let record: () -> Void
 
     var body: some View {
-        if !model.onboarding.keyboardEnabled {
-            card(
-                title: "Finish setup", detail: "Add the Dictate keyboard to dictate in any app.", action: "Set it up"
-            ) { model.onboarding.open(at: .keyboardSetup) }
-        } else if case .downloading(let fraction) = model.downloader.state {
-            card(title: "Downloading the model", detail: "\(Int(fraction * 100))%. Keep Dictate open until it finishes.")
-        } else if case .failed = model.downloader.state {
-            card(title: "Model download stopped", detail: "It picks up where it left off.", action: "Try again") {
-                Task { await model.downloader.download() }
+        HStack {
+            item(.home, "Home", symbol: "house")
+            Spacer()
+            Button(action: record) {
+                Image(systemName: "mic.fill")
+                    .font(.system(size: 24, weight: .semibold))
+                    .foregroundStyle(Theme.onAccent)
+                    .frame(width: 64, height: 64)
+                    .background(Theme.accent, in: Circle())
+                    .shadow(color: Theme.accent.opacity(0.35), radius: 12, y: 6)
             }
+            .accessibilityLabel("Start dictation")
+            .accessibilityIdentifier("recordButton")
+            .offset(y: -18)
+            Spacer()
+            item(.settings, "Settings", symbol: "gearshape")
         }
+        .padding(.horizontal, 34)
+        .frame(height: 62)
+        .glassEffect(.regular, in: Capsule())
+        .padding(.horizontal, 18)
+        .padding(.bottom, 4)
     }
 
-    private func card(title: String, detail: String, action: String? = nil, perform: (() -> Void)? = nil) -> some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accentText)
-                Text(detail).font(.footnote).foregroundStyle(Theme.secondary)
+    private func item(_ target: HomeTab, _ title: String, symbol: String) -> some View {
+        Button {
+            tab = target
+        } label: {
+            VStack(spacing: 3) {
+                Image(systemName: tab == target ? symbol + ".fill" : symbol).font(.system(size: 18))
+                Text(title).font(.caption2.weight(tab == target ? .semibold : .regular))
             }
-            Spacer(minLength: 0)
-            if let action, let perform {
-                Button(action, action: perform)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Theme.accentText)
-            }
+            .foregroundStyle(tab == target ? Theme.text : Theme.secondary)
+            .frame(width: 64)
         }
-        .padding(14)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16))
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.accent.opacity(0.4), lineWidth: 1))
-        .accessibilityIdentifier("setupCard")
+        .accessibilityAddTraits(tab == target ? .isSelected : [])
     }
 }

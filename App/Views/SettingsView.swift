@@ -9,39 +9,55 @@ struct SettingsView: View {
         @Bindable var settings = model.settings
         Form {
             Section {
-                Toggle("Start recording when the app opens", isOn: $settings.autoStart).tint(Theme.accentText)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Settings").font(Theme.display(34)).foregroundStyle(Theme.text)
+                }
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 4, trailing: 4))
             }
 
             Section {
-                Picker("Clean up with", selection: $settings.cleanerPreference) {
-                    Text("Open model").tag(CleanerPreference.openModel)
-                    Text("Apple's model").tag(CleanerPreference.apple)
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Cleanup model").font(Theme.display(20)).foregroundStyle(Theme.text)
+                    Text("Both run on this iPhone. If the one you pick isn't ready, the other is used. The keyboard always uses Apple's.")
+                        .font(.footnote)
+                        .foregroundStyle(Theme.secondary)
+                    HStack(spacing: 8) {
+                        modelPill("Qwen3.5 2B", .openModel, preference: $settings.cleanerPreference)
+                        modelPill("Apple", .apple, preference: $settings.cleanerPreference)
+                    }
+                    modelRow
+                    if !AppleCleaner.isAvailable {
+                        Text("Apple's model is not available on this device right now.")
+                            .font(.footnote).foregroundStyle(Theme.secondary)
+                    }
                 }
-                modelRow
-                if !AppleCleaner.isAvailable {
-                    Text("Apple's model is not available on this device right now.")
-                        .font(.footnote).foregroundStyle(Theme.secondary)
-                }
-            } header: {
-                Text("Cleanup")
-            } footer: {
-                Text("Both run on this iPhone. If the one you pick isn't ready, the other is used. With neither, you get the plain transcript.")
+                .padding(.vertical, 6)
             }
 
             Section {
                 NavigationLink {
                     DictionaryView(model: model)
                 } label: {
-                    LabeledContent("Dictionary", value: "\(model.dictionary.entries.count) words")
+                    settingRow("character.book.closed", "Dictionary", value: "\(model.dictionary.entries.count) words")
+                }
+                Button {
+                    model.onboarding.open(at: .keyboardSetup)
+                } label: {
+                    settingRow("keyboard", "Keyboard", value: model.onboarding.keyboardEnabled ? "On" : "Set up")
+                }
+                .foregroundStyle(Theme.text)
+                NavigationLink {
+                    EvalView(model: model)
+                } label: {
+                    settingRow("chart.bar.xaxis", "Compare models", value: nil)
                 }
             } footer: {
-                Text("Names and terms the transcriber gets wrong.")
+                Text("The dictionary fixes names the transcriber gets wrong. Compare models scores each one on your own test cases.")
             }
 
             Section {
-                NavigationLink("Compare models") { EvalView(model: model) }
-            } footer: {
-                Text("Score each model on your own test cases.")
+                Toggle("Start recording when the app opens", isOn: $settings.autoStart).tint(Theme.accentText)
             }
 
             Section {
@@ -76,8 +92,9 @@ struct SettingsView: View {
         }
         .scrollContentBackground(.hidden)
         .background(Theme.background)
-        .navigationTitle("Settings")
-        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden, for: .navigationBar)
+        // Room for the tab bar.
+        .safeAreaPadding(.bottom, 80)
         .confirmationDialog(
             "Delete every dictation, recording and test case?", isPresented: $confirmingClear,
             titleVisibility: .visible
@@ -95,16 +112,43 @@ struct SettingsView: View {
         }
     }
 
+    private func modelPill(_ title: String, _ choice: CleanerPreference, preference: Binding<CleanerPreference>) -> some View {
+        let on = preference.wrappedValue == choice
+        return Button {
+            preference.wrappedValue = choice
+        } label: {
+            Text(title)
+                .font(.subheadline.weight(on ? .semibold : .regular))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 10)
+                .background(on ? Theme.text : Color.clear, in: RoundedRectangle(cornerRadius: 12))
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(on ? Color.clear : Theme.hairline))
+                .foregroundStyle(on ? Theme.background : Theme.text)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    private func settingRow(_ symbol: String, _ title: String, value: String?) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol).foregroundStyle(Theme.accentText).frame(width: 22)
+            Text(title)
+            Spacer()
+            if let value { Text(value).foregroundStyle(Theme.secondary) }
+        }
+    }
+
     @ViewBuilder private var modelRow: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(model.settings.openModelID).font(.footnote.monospaced()).foregroundStyle(Theme.secondary)
             switch model.downloader.state {
             case .notDownloaded:
-                Button("Download model (about \(Settings.defaultOpenModelDownload))") { Task { await model.downloader.download() } }
+                Button("Download Qwen3.5 2B (about \(Settings.defaultOpenModelDownload))") { Task { await model.downloader.download() } }
             case .downloading(let fraction):
                 ProgressView(value: fraction) { Text("Downloading") }.tint(Theme.accent)
             case .ready:
-                Label("Ready", systemImage: "checkmark").foregroundStyle(Theme.accentText)
+                Label("Qwen3.5 2B is on this iPhone", systemImage: "checkmark.circle.fill")
+                    .font(.footnote)
+                    .foregroundStyle(Theme.accentText)
             case .failed(let message):
                 Text(message).font(.footnote).foregroundStyle(Theme.secondary)
                 Button("Try again") { Task { await model.downloader.download() } }

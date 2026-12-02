@@ -23,6 +23,11 @@ enum Theme {
     /// Ink on an orange fill, in both modes.
     static let onAccent = Color(hex: 0x131619)
 
+    /// Headings: Apple's New York serif. Everything else stays in SF.
+    static func display(_ size: CGFloat, weight: Font.Weight = .regular) -> Font {
+        .system(size: size, weight: weight, design: .serif)
+    }
+
     private static func adaptive(light: UInt32, dark: UInt32) -> Color {
         Color(uiColor: UIColor { traits in
             UIColor(hex: traits.userInterfaceStyle == .dark ? dark : light)
