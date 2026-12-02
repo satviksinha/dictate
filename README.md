@@ -14,6 +14,11 @@ It started as a private alternative to cloud dictation apps such as Wispr Flow, 
 
 - **Dictate in the app.** Tap, talk, tap. The raw transcript is copied straight away and replaced by the cleaned text a second or two later.
 - **Dictate from the keyboard.** A full keyboard with a microphone in the bar above it. It records and transcribes by itself, without opening the app. Speak, tap ✓, and the cleaned text is typed where your cursor is. The arrow key puts back your exact words if the cleanup changed something you wanted.
+- **A keyboard for typing too.** English (US) only.
+  - **Autocorrect** that reads where your fingers landed, plus next-word prediction and swipe typing. These use [Hex](https://github.com/anomalyco/hex)'s English model, MIT.
+  - **Your contact names and iOS text replacements.**
+  - **Keys:** pop-ups, long-press accents, space-bar cursor, emoji with search.
+  - **Rewrite with Apple's on-device model:** select text for Fix, Formal, Casual or Shorter, or tap ✨ to tidy what you just typed. ↶ undoes it.
 - **Cleanup that keeps your words.** It removes um, uh and stutters, fixes punctuation, and lays out numbered lists, bullet lists, menu paths (Settings > Privacy > Microphone) and quotes. A checker compares every cleanup with what you said and falls back to your exact words if the model added, dropped or changed anything.
 - **Personal dictionary.** Names the transcriber gets wrong, with what it hears instead ("GitHub", heard as "get hub").
 - **History and test cases.** Every dictation is kept on the phone (recordings for 7 days). Mark the ones that came out wrong as test cases and compare the cleanup models on them.
@@ -88,7 +93,7 @@ swift test --package-path Packages/DictationCore
 
 - English only.
 - Words you take back stay in. "Friday, actually no, Thursday" comes out as you said it.
-- The keyboard has no autocorrect or swipe typing. Third-party keyboards can't use Apple's.
+- The keyboard's typing is English (US) only. Third-party keyboards can't use Apple's autocorrect, so Dictate brings its own. It is good, but not Apple's.
 - Recording inside the keyboard relies on WebKit allowing the microphone in a keyboard's web view. Apple doesn't document this, and a future iOS might close it. The keyboard then falls back to recording through the app, which it opens through an undocumented route.
 - Keyboard dictations are saved as text only. Recordings are kept for dictations made in the app.
 - Tested on one iPhone 17 only.
