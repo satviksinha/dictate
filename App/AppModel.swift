@@ -163,10 +163,19 @@ final class AppModel {
             [[UTType.utf8PlainText.identifier: text]], options: [.localOnly: true])
     }
 
+    /// True while the recording sheet is up. A dictation started in the app opens it.
+    var showsRecorder = false
+
     func startDictation() {
         guard !session.isBusy else { return }
         bridge.dictationStartedInApp()
+        showsRecorder = true
         Task { await session.start() }
+    }
+
+    /// Stops recording and throws the dictation away.
+    func cancelDictation() {
+        Task { await session.cancel() }
     }
 
     var microphoneName: String { usingFakes ? "iPhone Microphone" : AppleTranscriber.microphoneName }
