@@ -5,25 +5,36 @@ import SwiftUI
 /// and when the user leaves for iOS Settings it carries on in Picture in Picture, floating
 /// over Settings. The app cannot see what the user does there, so the steps advance on a timer.
 @MainActor
-final class SetupGuide: NSObject {
+final class SetupGuide: NSObject, AVPictureInPictureControllerDelegate {
     let player = AVQueuePlayer()
     private var looper: AVPlayerLooper?
     private var pip: AVPictureInPictureController?
+    /// Which of the two videos is loaded: Ink (dark) or Paper (light).
+    private var loadedDark: Bool?
 
-    override init() {
-        super.init()
-        guard let url = Bundle.main.url(forResource: "setup-guide", withExtension: "mp4") else { return }
+    /// Loads the video that matches the screen's appearance.
+    func prepare(dark: Bool) {
+        guard loadedDark != dark,
+            let url = Bundle.main.url(forResource: dark ? "setup-guide-dark" : "setup-guide-light", withExtension: "mp4")
+        else { return }
+        loadedDark = dark
+        let wasPlaying = player.rate > 0
+        looper?.disableLooping()
+        player.removeAllItems()
         looper = AVPlayerLooper(player: player, templateItem: AVPlayerItem(url: url))
         player.isMuted = true
         player.allowsExternalPlayback = false
+        if wasPlaying { player.play() }
     }
 
     /// Called once the video's layer is on screen.
     func attach(_ layer: AVPlayerLayer) {
         guard pip == nil, AVPictureInPictureController.isPictureInPictureSupported() else { return }
         let controller = AVPictureInPictureController(playerLayer: layer)
-        // Leaving the app for Settings while the guide is playing starts it floating.
-        controller?.canStartPictureInPictureAutomaticallyFromInline = true
+        // No skip or scrub buttons: it's a guide, not a video to watch. iOS still shows its
+        // own close and return buttons briefly, then fades them until the window is tapped.
+        controller?.requiresLinearPlayback = true
+        controller?.delegate = self
         pip = controller
     }
 
@@ -32,15 +43,28 @@ final class SetupGuide: NSObject {
         // leaves the user's music alone.
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback, options: [.mixWithOthers])
         try? AVAudioSession.sharedInstance().setActive(true)
+        // Only while this screen is showing does leaving the app start the floating guide.
+        pip?.canStartPictureInPictureAutomaticallyFromInline = true
         player.seek(to: .zero)
         player.play()
     }
 
-    /// Back in the app: the floating guide is no longer needed.
+    /// Back in the app, or past this step: the floating guide closes and can't start again.
     func stop() {
-        pip?.stopPictureInPicture()
+        pip?.canStartPictureInPictureAutomaticallyFromInline = false
+        if pip?.isPictureInPictureActive == true { pip?.stopPictureInPicture() }
         player.pause()
         try? AVAudioSession.sharedInstance().setActive(false, options: [.notifyOthersOnDeactivation])
+    }
+
+    var isFloating: Bool { pip?.isPictureInPictureActive == true }
+
+    /// Tapping the window's return button brings the user back to the setup screen.
+    nonisolated func pictureInPictureController(
+        _ controller: AVPictureInPictureController,
+        restoreUserInterfaceForPictureInPictureStopWithCompletionHandler completion: @escaping (Bool) -> Void
+    ) {
+        completion(true)
     }
 }
 
@@ -48,7 +72,10 @@ final class SetupGuide: NSObject {
 struct SetupGuidePlayer: UIViewRepresentable {
     let guide: SetupGuide
 
+    @Environment(\.colorScheme) private var colorScheme
+
     func makeUIView(context: Context) -> PlayerView {
+        guide.prepare(dark: colorScheme == .dark)
         let view = PlayerView()
         view.playerLayer.player = guide.player
         view.playerLayer.videoGravity = .resizeAspect
@@ -56,7 +83,9 @@ struct SetupGuidePlayer: UIViewRepresentable {
         return view
     }
 
-    func updateUIView(_ view: PlayerView, context: Context) {}
+    func updateUIView(_ view: PlayerView, context: Context) {
+        guide.prepare(dark: colorScheme == .dark)
+    }
 
     final class PlayerView: UIView {
         override class var layerClass: AnyClass { AVPlayerLayer.self }

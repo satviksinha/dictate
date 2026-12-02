@@ -82,16 +82,18 @@ struct OnboardingView: View {
 
 // MARK: Shared pieces
 
+/// A step's heading in the serif, as on the home screen: plain words, then an orange italic
+/// phrase.
 private struct StepTitle: View {
     let title: String
+    var accent: String?
     var detail: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(title)
-                .font(.system(size: 32, weight: .bold))
-                .tracking(-0.4)
-                .foregroundStyle(Theme.text)
+            (Text(title).foregroundStyle(Theme.text)
+                + Text(accent.map { " " + $0 } ?? "").italic().foregroundStyle(Theme.accentText))
+                .font(Theme.display(34))
                 .fixedSize(horizontal: false, vertical: true)
             if let detail {
                 Text(detail)
@@ -102,6 +104,35 @@ private struct StepTitle: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.top, 8)
+    }
+}
+
+/// Short reassurances with an icon each, in one card.
+private struct FactList: View {
+    let facts: [(symbol: String, text: String)]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(facts.enumerated()), id: \.offset) { index, fact in
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    Image(systemName: fact.symbol)
+                        .foregroundStyle(Theme.accentText)
+                        .frame(width: 22)
+                    Text(fact.text)
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                }
+                .padding(.vertical, 12)
+                .padding(.horizontal, 14)
+                if index < facts.count - 1 {
+                    Divider().overlay(Theme.hairline).padding(.leading, 48)
+                }
+            }
+        }
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18))
+        .overlay(RoundedRectangle(cornerRadius: 18).stroke(Theme.hairline))
     }
 }
 
@@ -176,17 +207,17 @@ private struct WelcomeStep: View {
             BarsMark(height: 132, shown: bars)
             wordmark.padding(.top, 18)
             Spacer()
-            VStack(spacing: 8) {
-                Text("Talk messy. Send it clean.")
-                    .font(.system(size: 26, weight: .bold))
-                    .tracking(-0.4)
-                    .foregroundStyle(Theme.text)
+            VStack(spacing: 10) {
+                (Text("Say it messy.\n").foregroundStyle(Theme.text)
+                    + Text("Send it clean.").italic().foregroundStyle(Theme.accentText))
+                    .font(Theme.display(32))
+                    .multilineTextAlignment(.center)
                 Text("Typed into any app. All on this iPhone.")
                     .font(.subheadline)
                     .foregroundStyle(Theme.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
             }
-            .lineLimit(1)
-            .minimumScaleFactor(0.75)
             .frame(maxWidth: .infinity)
             .opacity(rest ? 1 : 0)
             .offset(y: rest || reduceMotion ? 0 : 10)
@@ -234,16 +265,17 @@ private struct WhatItDoesStep: View {
     var body: some View {
         VStack(spacing: 0) {
             StepTitle(
-                title: "Say it the way you'd say it.",
+                title: "Say it the way",
+                accent: "you'd say it.",
                 detail: "Dictate keeps your words and drops the ums and the stumbles.")
             Spacer()
             Card(label: dropped ? "What Dictate types" : "What you said") {
                 ZStack(alignment: .topLeading) {
                     // The words fall away first, then the tidied sentence takes their place.
-                    FillerDrop(marks: Self.marks, dropped: dropped).opacity(tidied ? 0 : 1)
-                    Text(Self.cleaned).font(.title3).foregroundStyle(Theme.text).opacity(tidied ? 1 : 0)
+                    FillerDrop(marks: Self.marks, dropped: dropped, font: Theme.display(24)).opacity(tidied ? 0 : 1)
+                    Text(Self.cleaned).font(Theme.display(24)).foregroundStyle(Theme.text).opacity(tidied ? 1 : 0)
                 }
-                .frame(minHeight: 96, alignment: .top)
+                .frame(minHeight: 120, alignment: .top)
                 .animation(.easeInOut(duration: 0.3), value: tidied)
             }
             Spacer()
@@ -276,9 +308,7 @@ private struct MicrophoneStep: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            StepTitle(
-                title: "Dictate needs your microphone.",
-                detail: "Apple's speech model turns your voice into text on this iPhone. The audio is never uploaded.")
+            StepTitle(title: "Dictate needs your", accent: "microphone.")
             Spacer()
             ZStack {
                 Circle().stroke(Theme.accent.opacity(0.35), lineWidth: 2)
@@ -294,6 +324,12 @@ private struct MicrophoneStep: View {
                 withAnimation(.easeOut(duration: 1.8).repeatForever(autoreverses: false)) { pulse = true }
             }
             Spacer()
+            FactList(facts: [
+                ("iphone", "Apple's speech model turns your voice into text on this iPhone."),
+                ("icloud.slash", "The audio is never uploaded, and nothing is sent anywhere."),
+                ("clock.arrow.circlepath", "Recordings made in the app are deleted after 7 days."),
+            ])
+            .padding(.bottom, 20)
             if asked, !onboarding.microphoneGranted {
                 Text("The microphone is off for Dictate. Turn it on in Settings to carry on.")
                     .font(.subheadline)
@@ -328,7 +364,7 @@ private struct FirstDictationStep: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            StepTitle(title: title, detail: detail)
+            StepTitle(title: title.plain, accent: title.accent, detail: detail)
             Spacer()
             content
             Spacer()
@@ -353,9 +389,9 @@ private struct FirstDictationStep: View {
         }
     }
 
-    private var title: String {
-        if case .done = session.state { return "That's it." }
-        return "Try it. Say anything."
+    private var title: (plain: String, accent: String?) {
+        if case .done = session.state { return ("That's", "it.") }
+        return ("Try it.", "Say anything.")
     }
 
     private var detail: String {
@@ -371,9 +407,9 @@ private struct FirstDictationStep: View {
         switch session.state {
         case .recording(let partial, _):
             VStack(spacing: 22) {
-                LevelDots(level: model.micLevel)
+                LevelDots(level: model.micLevel, color: Theme.accent)
                 Text(partial.isEmpty ? "Listening…" : partial)
-                    .font(.title3)
+                    .font(Theme.display(24))
                     .foregroundStyle(partial.isEmpty ? Theme.secondary : Theme.text)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .lineLimit(6)
@@ -381,14 +417,16 @@ private struct FirstDictationStep: View {
             }
         case .cleaning(let raw, _):
             Card(label: "Tidying up") {
-                Text(raw).font(.title3).foregroundStyle(Theme.secondary)
+                Text(raw).font(Theme.display(22)).foregroundStyle(Theme.secondary)
             }
         case .done(let dictation):
             Card(label: "Dictate typed") {
                 if let cleaned = dictation.cleanedText, !tidied {
-                    FillerDrop(marks: DroppedWords.mark(raw: dictation.rawText, cleaned: cleaned), dropped: dropped)
+                    FillerDrop(
+                        marks: DroppedWords.mark(raw: dictation.rawText, cleaned: cleaned), dropped: dropped,
+                        font: Theme.display(22))
                 } else {
-                    Text(dictation.bestText).font(.title3).foregroundStyle(Theme.text)
+                    Text(dictation.bestText).font(Theme.display(22)).foregroundStyle(Theme.text)
                         .transition(.opacity)
                 }
             }
@@ -398,7 +436,12 @@ private struct FirstDictationStep: View {
         case .failed(let message):
             Text(message).foregroundStyle(Theme.secondary).multilineTextAlignment(.center)
         default:
-            EmptyView()
+            // Something to say, for anyone stuck for words.
+            Card(label: "Try saying") {
+                Text("“Um, so I’m, I’m running like ten minutes late, uh, start without me.”")
+                    .font(Theme.display(22).italic())
+                    .foregroundStyle(Theme.secondary)
+            }
         }
     }
 
@@ -440,10 +483,11 @@ private struct KeyboardSetupStep: View {
     var body: some View {
         VStack(spacing: 0) {
             StepTitle(
-                title: added ? "Keyboard added." : "Add the Dictate keyboard.",
+                title: added ? "Keyboard" : "Add the Dictate",
+                accent: added ? "added." : "keyboard.",
                 detail: added
                     ? "One more step: try it."
-                    : "So you can dictate in WhatsApp, Messages and everywhere else. This guide floats over Settings while you do it.")
+                    : "So you can dictate in WhatsApp, Messages and everywhere else. These steps stay with you in Settings.")
             Spacer(minLength: 16)
             if added {
                 Image(systemName: "checkmark.circle.fill")
@@ -454,16 +498,13 @@ private struct KeyboardSetupStep: View {
                 SetupGuidePlayer(guide: onboarding.guide)
                     .aspectRatio(3 / 2, contentMode: .fit)
                     .clipShape(RoundedRectangle(cornerRadius: 18))
-                    .overlay(RoundedRectangle(cornerRadius: 18).stroke(Theme.accent.opacity(0.5), lineWidth: 1))
+                    .overlay(RoundedRectangle(cornerRadius: 18).stroke(Theme.hairline))
                     .accessibilityLabel(
                         "Steps: tap Keyboards, turn on Dictate, turn on Allow Full Access, tap Allow, come back to Dictate.")
-                Text("Full Access lets the keyboard use the microphone and share your dictionary with the app. It doesn't send what you type or say anywhere.")
-                    .font(.footnote)
-                    .foregroundStyle(Theme.onAccent)
-                    .padding(12)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Theme.accent, in: RoundedRectangle(cornerRadius: 12))
-                    .padding(.top, 14)
+                FactList(facts: [
+                    ("lock.fill", "Full Access lets the keyboard use the microphone and your dictionary. It doesn't send what you type or say anywhere.")
+                ])
+                .padding(.top, 12)
             }
             Spacer(minLength: 16)
             if !added {
@@ -506,14 +547,15 @@ private struct KeyboardPracticeStep: View {
     var body: some View {
         VStack(spacing: 0) {
             StepTitle(
-                title: dictated ? "You're dictating." : "Now try the keyboard.",
+                title: dictated ? "You're" : "Now try the",
+                accent: dictated ? "dictating." : "keyboard.",
                 detail: dictated ? "That works the same in every app." : nil)
             VStack(alignment: .leading, spacing: 12) {
                 row(done: onboarding.keyboardOnScreen || dictated) {
                     Text("Hold \(Image(systemName: "globe")) on the keyboard and pick Dictate")
                 }
                 row(done: dictated) {
-                    Text("Tap \(Image(systemName: "mic.fill")), say you're running late, then tap \(Image(systemName: "checkmark"))")
+                    Text("Tap \(Image(systemName: "mic.fill")), say something, then \(Image(systemName: "checkmark"))")
                 }
             }
             .padding(.top, 18)
@@ -572,24 +614,32 @@ private struct ModelStep: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            StepTitle(
-                title: "Get the better cleanup model.",
-                detail: "Qwen3.5 2B runs on this iPhone and tidies text in the app better than the built-in model. One download, \(Settings.defaultOpenModelDownload). Wi-Fi recommended.")
+            StepTitle(title: "Get the better", accent: "cleanup model.")
             Spacer()
-            Card(label: label) {
-                switch state {
-                case .downloading(let fraction):
-                    ProgressView(value: fraction).tint(Theme.accent)
-                    Text("Keep Dictate open until it finishes. You can carry on meanwhile.")
-                        .font(.footnote).foregroundStyle(Theme.secondary)
-                case .ready:
-                    Label("On this iPhone", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.accentText)
-                case .failed(let message):
-                    Text(message).font(.footnote).foregroundStyle(Theme.secondary)
-                case .notDownloaded:
-                    Text("The keyboard keeps using Apple's built-in model. This one is for dictating inside the app.")
-                        .font(.footnote).foregroundStyle(Theme.secondary)
+            switch state {
+            case .downloading, .ready, .failed:
+                Card(label: label) {
+                    switch state {
+                    case .downloading(let fraction):
+                        ProgressView(value: fraction).tint(Theme.accent)
+                        Text("Keep Dictate open until it finishes. You can carry on meanwhile.")
+                            .font(.footnote).foregroundStyle(Theme.secondary)
+                    case .ready:
+                        Label("Qwen3.5 2B is on this iPhone", systemImage: "checkmark.circle.fill")
+                            .foregroundStyle(Theme.accentText)
+                    case .failed(let message):
+                        Text(message).font(.footnote).foregroundStyle(Theme.secondary)
+                    case .notDownloaded:
+                        EmptyView()
+                    }
                 }
+            case .notDownloaded:
+                FactList(facts: [
+                    ("sparkles", "Qwen3.5 2B tidies text in the app better than the built-in model."),
+                    ("iphone", "It runs on this iPhone, so nothing you say leaves it."),
+                    ("arrow.down.circle", "One download, \(Settings.defaultOpenModelDownload). Wi-Fi recommended."),
+                    ("keyboard", "The keyboard keeps using Apple's model, which is built in."),
+                ])
             }
             Spacer()
             switch state {
@@ -623,7 +673,7 @@ private struct DoneStep: View {
             Spacer()
             BarsMark(height: 110, shown: shown, swaying: true)
             Spacer()
-            StepTitle(title: "You're set.")
+            StepTitle(title: "You're", accent: "set.")
             VStack(spacing: 10) {
                 tip("button.programmable", "Put Start dictation on the Action Button to begin from anywhere.")
                 tip("switch.2", "Add the Dictate button to Control Center.")
