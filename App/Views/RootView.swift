@@ -18,8 +18,7 @@ struct RootView: View {
             if !startedInOnboarding { LaunchIntro() }
         }
         .animation(.easeInOut(duration: 0.3), value: model.onboarding.isShowing)
-        .tint(Theme.accent)
-        .preferredColorScheme(.dark)
+        .tint(Theme.accentText)
         .onChange(of: scenePhase, initial: true) { _, phase in
             if phase == .active { model.autoStartIfNeeded() }
             if phase == .background { model.appDidEnterBackground() }
@@ -89,14 +88,14 @@ private struct SetupCard: View {
     private func card(title: String, detail: String, action: String? = nil, perform: (() -> Void)? = nil) -> some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
+                Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accentText)
                 Text(detail).font(.footnote).foregroundStyle(Theme.secondary)
             }
             Spacer(minLength: 0)
             if let action, let perform {
                 Button(action, action: perform)
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Theme.accent)
+                    .foregroundStyle(Theme.accentText)
             }
         }
         .padding(14)

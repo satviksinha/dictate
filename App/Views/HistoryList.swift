@@ -41,7 +41,7 @@ private struct HistoryRow: View {
             HStack(spacing: 8) {
                 Text(dictation.createdAt, format: .dateTime.weekday(.abbreviated).hour().minute())
                 if let flag = dictation.cleanupStatus.flag { Text(flag) }
-                if dictation.isTestCase { Text("Test case").foregroundStyle(Theme.accent) }
+                if dictation.isTestCase { Text("Test case").foregroundStyle(Theme.accentText) }
             }
             .font(.caption)
             .foregroundStyle(Theme.secondary)

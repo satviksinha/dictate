@@ -27,6 +27,9 @@ struct RecordView: View {
                         .transition(.opacity)
                 }
             }
+            // iOS 26 treats a scroll view's top edge like a bar's and recolours text under it;
+            // this one sits inside a card, so it has no edge effect.
+            .scrollEdgeEffectHidden(true, for: .all)
             .frame(maxHeight: .infinity)
 
             statusRow
@@ -44,14 +47,14 @@ struct RecordView: View {
     @ViewBuilder private var listeningBanner: some View {
         if let until = model.bridge.listeningUntil {
             HStack(spacing: 8) {
-                Image(systemName: "keyboard").foregroundStyle(Theme.accent)
+                Image(systemName: "keyboard").foregroundStyle(Theme.accentText)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(until == .distantFuture ? "Listening for the keyboard" : "Listening for the keyboard until \(until.formatted(date: .omitted, time: .shortened))")
                     Text("Go back to your chat and tap the mic.").foregroundStyle(Theme.secondary)
                 }
                 Spacer()
                 Button("Turn off") { Task { await model.bridge.stopListening() } }
-                    .foregroundStyle(Theme.accent)
+                    .foregroundStyle(Theme.accentText)
             }
             .font(.footnote)
             .accessibilityIdentifier("listeningBanner")
@@ -130,7 +133,7 @@ struct RecordView: View {
         case .done(let dictation):
             HStack {
                 Label(showingOriginal ? "Original copied" : "Copied", systemImage: "checkmark")
-                    .foregroundStyle(Theme.accent)
+                    .foregroundStyle(Theme.accentText)
                 if let flag = dictation.cleanupStatus.flag {
                     Text(flag).font(.footnote).foregroundStyle(Theme.secondary)
                 }
@@ -154,7 +157,7 @@ struct RecordView: View {
                     UIApplication.shared.open(url)
                 }
             }
-            .foregroundStyle(Theme.accent)
+            .foregroundStyle(Theme.accentText)
         default:
             EmptyView()
         }
@@ -180,7 +183,7 @@ struct RecordView: View {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 16)
                 .background(Theme.accent, in: Capsule())
-                .foregroundStyle(.black)
+                .foregroundStyle(Theme.onAccent)
         }
         .accessibilityIdentifier("primaryButton")
     }

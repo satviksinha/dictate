@@ -36,7 +36,7 @@ struct EvalView: View {
                         "Median time",
                         value: "\(report.medianSeconds.formatted(.number.precision(.fractionLength(1)))) s")
                     if report.disqualified {
-                        Text("Disqualified: it acted on a dictated request.").foregroundStyle(Theme.accent)
+                        Text("Disqualified: it acted on a dictated request.").foregroundStyle(Theme.accentText)
                     }
                     ForEach(report.outcomes.filter { $0.obeyed || $0.matchesExpected == false }) { outcome in
                         VStack(alignment: .leading, spacing: 6) {

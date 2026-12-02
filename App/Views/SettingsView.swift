@@ -9,7 +9,7 @@ struct SettingsView: View {
         @Bindable var settings = model.settings
         Form {
             Section {
-                Toggle("Start recording when the app opens", isOn: $settings.autoStart).tint(Theme.accent)
+                Toggle("Start recording when the app opens", isOn: $settings.autoStart).tint(Theme.accentText)
             }
 
             Section {
@@ -45,7 +45,7 @@ struct SettingsView: View {
             }
 
             Section {
-                Toggle("Listen when Dictate opens", isOn: $settings.listenOnOpen).tint(Theme.accent)
+                Toggle("Listen when Dictate opens", isOn: $settings.listenOnOpen).tint(Theme.accentText)
                 Picker("Keep listening for", selection: $settings.sessionMinutes) {
                     ForEach(Settings.sessionChoices, id: \.self) { minutes in
                         Text(Self.describe(minutes)).tag(minutes)
@@ -104,7 +104,7 @@ struct SettingsView: View {
             case .downloading(let fraction):
                 ProgressView(value: fraction) { Text("Downloading") }.tint(Theme.accent)
             case .ready:
-                Label("Ready", systemImage: "checkmark").foregroundStyle(Theme.accent)
+                Label("Ready", systemImage: "checkmark").foregroundStyle(Theme.accentText)
             case .failed(let message):
                 Text(message).font(.footnote).foregroundStyle(Theme.secondary)
                 Button("Try again") { Task { await model.downloader.download() } }
