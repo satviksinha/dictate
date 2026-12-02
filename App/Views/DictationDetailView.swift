@@ -76,7 +76,7 @@ struct DictationDetailView: View {
                                 model.save(updated)
                             })
                     )
-                    .tint(Theme.accent)
+                    .tint(Theme.accentText)
                 } header: {
                     Text("What you wanted")
                 } footer: {

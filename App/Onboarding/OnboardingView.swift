@@ -120,7 +120,7 @@ struct PrimaryButton: View {
             .frame(maxWidth: .infinity)
             .padding(.vertical, 16)
             .background(Theme.accent, in: Capsule())
-            .foregroundStyle(.black)
+            .foregroundStyle(Theme.onAccent)
         }
         .accessibilityIdentifier("onboardingPrimary")
     }
@@ -286,7 +286,7 @@ private struct MicrophoneStep: View {
                     .scaleEffect(pulse ? 1.25 : 0.9)
                     .opacity(pulse ? 0 : 1)
                 Circle().fill(Theme.accent).frame(width: 96, height: 96)
-                Image(systemName: "mic.fill").font(.system(size: 38)).foregroundStyle(.black)
+                Image(systemName: "mic.fill").font(.system(size: 38)).foregroundStyle(Theme.onAccent)
             }
             .accessibilityHidden(true)
             .onAppear {
@@ -420,7 +420,7 @@ private struct FirstDictationStep: View {
         Button(action: action) {
             Image(systemName: systemImage)
                 .font(.system(size: 30))
-                .foregroundStyle(.black)
+                .foregroundStyle(Theme.onAccent)
                 .frame(width: 84, height: 84)
                 .background(Theme.accent, in: Circle())
         }
@@ -448,7 +448,7 @@ private struct KeyboardSetupStep: View {
             if added {
                 Image(systemName: "checkmark.circle.fill")
                     .font(.system(size: 84))
-                    .foregroundStyle(Theme.accent)
+                    .foregroundStyle(Theme.accentText)
                     .transition(.scale.combined(with: .opacity))
             } else {
                 SetupGuidePlayer(guide: onboarding.guide)
@@ -459,7 +459,7 @@ private struct KeyboardSetupStep: View {
                         "Steps: tap Keyboards, turn on Dictate, turn on Allow Full Access, tap Allow, come back to Dictate.")
                 Text("Full Access lets the keyboard use the microphone and share your dictionary with the app. It doesn't send what you type or say anywhere.")
                     .font(.footnote)
-                    .foregroundStyle(.black)
+                    .foregroundStyle(Theme.onAccent)
                     .padding(12)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(Theme.accent, in: RoundedRectangle(cornerRadius: 12))
@@ -556,7 +556,7 @@ private struct KeyboardPracticeStep: View {
     private func row(done: Bool, @ViewBuilder label: () -> Text) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Image(systemName: done ? "checkmark.circle.fill" : "circle")
-                .foregroundStyle(done ? Theme.accent : Theme.secondary)
+                .foregroundStyle(done ? Theme.accentText : Theme.secondary)
             label()
                 .font(.body)
                 .foregroundStyle(done ? Theme.secondary : Theme.text)
@@ -583,7 +583,7 @@ private struct ModelStep: View {
                     Text("Keep Dictate open until it finishes. You can carry on meanwhile.")
                         .font(.footnote).foregroundStyle(Theme.secondary)
                 case .ready:
-                    Label("On this iPhone", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.accent)
+                    Label("On this iPhone", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.accentText)
                 case .failed(let message):
                     Text(message).font(.footnote).foregroundStyle(Theme.secondary)
                 case .notDownloaded:
@@ -637,7 +637,7 @@ private struct DoneStep: View {
 
     private func tip(_ symbol: String, _ text: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Image(systemName: symbol).foregroundStyle(Theme.accent).frame(width: 24)
+            Image(systemName: symbol).foregroundStyle(Theme.accentText).frame(width: 24)
             Text(text).font(.subheadline).foregroundStyle(Theme.text)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)

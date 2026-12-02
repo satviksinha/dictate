@@ -109,7 +109,6 @@ private struct DictionaryEntryEditor: View {
                 }
             }
         }
-        .preferredColorScheme(.dark)
-        .tint(Theme.accent)
+        .tint(Theme.accentText)
     }
 }
