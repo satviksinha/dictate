@@ -19,7 +19,7 @@ How to test the keyboard:
 Why the keyboard works this way:
 - The keyboard records with a WKWebView that it owns: the page calls getUserMedia, and the audio goes to Apple's SpeechAnalyzer inside the keyboard. The user grants the microphone in the Dictate app first. The orange microphone indicator shows while it records. No audio is saved or sent anywhere.
 - The keyboard asks for Full Access for the microphone and for the App Group folder it shares with the app (the personal dictionary and the text of keyboard dictations). Typing with the keyboard works without Full Access.
-- Fallback, off by default: if recording inside the keyboard fails, the app can record for the keyboard. It then keeps an audio session open in the background for a period the user sets, and the user can turn it off on the app's main screen or in Settings.
+- Fallback: only if recording inside the keyboard fails, the app records for the keyboard. It then keeps an audio session open in the background for up to an hour, with the orange indicator showing, and a Listening button on the app's home screen turns it off.
 - The keyboard cleans text with Apple's Foundation Models framework, which works inside an extension.
 
 Network use: only the optional model download from huggingface.co, started by the user in Settings, and the speech model iOS downloads itself.

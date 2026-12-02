@@ -28,7 +28,7 @@ Nothing you say or type is part of either download.
 
 ## Microphone
 
-Dictate uses the microphone only while you dictate, in the app or from the keyboard. iOS shows its orange microphone dot whenever the microphone is in use. When the keyboard records, Control Center names the microphone user "Unknown", because iOS's web engine does the recording for the keyboard. If you turn on the fallback in Settings, the app also holds the microphone open while it listens for the keyboard. Nothing is recorded or kept unless you start a dictation.
+Dictate uses the microphone only while you dictate, in the app or from the keyboard. iOS shows its orange microphone dot whenever the microphone is in use. When the keyboard records, Control Center names the microphone user "Unknown", because iOS's web engine does the recording for the keyboard. If recording inside the keyboard ever fails, the keyboard asks the app to record instead; the app then holds the microphone open for up to an hour while it listens for the keyboard, and a Listening button on its home screen turns that off. Nothing is recorded or kept unless you start a dictation.
 
 ## Children
 

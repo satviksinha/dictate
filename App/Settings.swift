@@ -14,17 +14,13 @@ final class Settings {
 
     @ObservationIgnored private let defaults: UserDefaults
 
-    var autoStart: Bool { didSet { defaults.set(autoStart, forKey: "autoStart") } }
     var cleanerPreference: CleanerPreference {
         didSet { defaults.set(cleanerPreference.rawValue, forKey: "cleanerPreference") }
     }
-    /// Minutes the microphone stays open for the keyboard after the last dictation. 0 means
-    /// until it is turned off.
+    /// Minutes the app keeps the microphone open for the keyboard's fallback route after the
+    /// last dictation. No longer shown in Settings: the keyboard records by itself, and the home
+    /// screen's Listening pill turns the fallback off.
     var sessionMinutes: Int { didSet { defaults.set(sessionMinutes, forKey: "sessionMinutes2") } }
-    /// Turn listening on whenever the app is opened, for the fallback route where the keyboard
-    /// records through the app.
-    var listenOnOpen: Bool { didSet { defaults.set(listenOnOpen, forKey: "listenOnOpen") } }
-    static let sessionChoices = [5, 15, 60, 240, 0]
     var openModelID: String { didSet { defaults.set(openModelID, forKey: "openModelID") } }
     var openModelRevision: String { didSet { defaults.set(openModelRevision, forKey: "openModelRevision") } }
     /// The model id whose weights have been downloaded, if any.
@@ -32,12 +28,9 @@ final class Settings {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        autoStart = defaults.object(forKey: "autoStart") as? Bool ?? true
         cleanerPreference =
             defaults.string(forKey: "cleanerPreference").flatMap(CleanerPreference.init(rawValue:)) ?? .openModel
         sessionMinutes = defaults.object(forKey: "sessionMinutes2") as? Int ?? 60
-        // Off by default: the keyboard records by itself and only needs the app as a fallback.
-        listenOnOpen = defaults.object(forKey: "listenOnOpen") as? Bool ?? false
         openModelID = defaults.string(forKey: "openModelID") ?? Self.defaultOpenModelID
         openModelRevision = defaults.string(forKey: "openModelRevision") ?? Self.defaultOpenModelRevision
         downloadedModelID = defaults.string(forKey: "downloadedModelID")

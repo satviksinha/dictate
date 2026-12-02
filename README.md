@@ -21,7 +21,8 @@ It started as a private alternative to cloud dictation apps such as Wispr Flow, 
   - **Rewrite with Apple's on-device model:** select text for Fix, Formal, Casual or Shorter, or tap ✨ to tidy what you just typed. ↶ undoes it.
 - **Cleanup that keeps your words.** It removes um, uh and stutters, fixes punctuation, and lays out numbered lists, bullet lists, menu paths (Settings > Privacy > Microphone) and quotes. A checker compares every cleanup with what you said and falls back to your exact words if the model added, dropped or changed anything.
 - **Personal dictionary.** Names the transcriber gets wrong, with what it hears instead ("GitHub", heard as "get hub").
-- **History and test cases.** Every dictation is kept on the phone (recordings for 7 days). Mark the ones that came out wrong as test cases and compare the cleanup models on them.
+- **History.** Every dictation is kept on the phone, grouped by day, with what the cleanup changed (recordings for 7 days).
+- **Developer tools (debug builds only).** Mark dictations that came out wrong as test cases and compare the cleanup models on them. TestFlight and App Store builds leave these out.
 
 ## How it works
 
