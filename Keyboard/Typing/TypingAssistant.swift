@@ -1,4 +1,5 @@
 import DictationCore
+import TypingModel
 import UIKit
 
 /// Apple's spell checker, in the shape the shared autocorrect rules expect. Used on the main
@@ -58,6 +59,12 @@ final class TypingAssistant {
     private var kept: Set<String>
     private let memory: UserDefaults?
     private var checker = SystemSpellChecker(known: [])
+    /// The English word model, memory-mapped (about 3.6 MB of file, little of it resident).
+    private let english = EnglishTyping()
+    /// Where each letter of the word being typed was tapped. Empty when the word wasn't typed
+    /// here letter by letter (pasted, dictated, typed before the keyboard opened).
+    private var taps: [CGPoint] = []
+    private var tappedWord = ""
 
     init(memory: UserDefaults?) {
         self.memory = memory
@@ -97,12 +104,54 @@ final class TypingAssistant {
 
     private var protected: Set<String> { names.union(dictionaryTerms).union(kept).union(replacements.shortcuts) }
 
+    /// Notes where a letter was aimed, before the letter is typed.
+    func noteTap(_ point: CGPoint) { pendingTap = point }
+    private var pendingTap: CGPoint?
+
+    /// Keeps the tap list in step with the word before the cursor, after every change.
+    func wordChanged(to word: String) {
+        if let tap = pendingTap, word.count == tappedWord.count + 1, word.hasPrefix(tappedWord) {
+            taps.append(tap)
+        } else if word.count < tappedWord.count, tappedWord.hasPrefix(word) {
+            taps.removeLast(min(taps.count, tappedWord.count - word.count))
+        } else if word != tappedWord {
+            taps = []
+        }
+        pendingTap = nil
+        tappedWord = word
+        if taps.count != word.count { taps = [] }
+    }
+
     /// What space would turn `word` into, or nil to leave it.
-    func correction(for word: String, smartQuotes: Bool) -> String? {
-        guard !word.isEmpty else { return nil }
-        if let phrase = replacements.expansion(for: word) { return phrase }
-        guard let fixed = Autocorrect(checker: checker, protected: protected).correction(for: word) else { return nil }
-        return smartQuotes ? fixed.replacingOccurrences(of: "'", with: "’") : fixed
+    func correction(for word: String, previous: String?, keys: EnglishTyping.Keys?, smartQuotes: Bool) -> String? {
+        decide(word, previous: previous, keys: keys, smartQuotes: smartQuotes).replacement
+    }
+
+    private func decide(
+        _ word: String, previous: String?, keys: EnglishTyping.Keys?, smartQuotes: Bool
+    ) -> (replacement: String?, readings: [String]) {
+        guard !word.isEmpty else { return (nil, []) }
+        if let phrase = replacements.expansion(for: word) { return (phrase, []) }
+        func curled(_ text: String) -> String { smartQuotes ? text.replacingOccurrences(of: "'", with: "’") : text }
+        if let contraction = Contractions.fix(word) { return (curled(contraction), []) }
+        let lower = word.lowercased()
+        let tail = word.dropFirst()
+        guard !protected.contains(lower), tail == tail.lowercased(), word.count >= 2,
+            word.allSatisfy({ $0.isLetter })
+        else { return (nil, []) }
+        func shaped(_ candidate: String) -> String {
+            let text = curled(candidate)
+            return word.first?.isUppercase == true ? text.prefix(1).uppercased() + text.dropFirst() : text
+        }
+        // The model reads the taps when it has one per letter; otherwise the spell checker.
+        if let english, let keys, taps.count == word.count,
+            let decision = english.decide(
+                typed: lower, taps: taps, previous: previous, literalIsValid: checker.isWord(word), keys: keys)
+        {
+            return (decision.replacement.map(shaped), decision.readings.map(shaped))
+        }
+        let fallback = Autocorrect(checker: checker, protected: protected).correction(for: word)
+        return (fallback.map(curled), [])
     }
 
     func didCorrect(_ correction: Correction) {
@@ -122,8 +171,16 @@ final class TypingAssistant {
         lastCorrection = nil
     }
 
-    func suggestions(for word: String, autocorrects: Bool, smartQuotes: Bool) -> Suggestions {
-        guard !word.isEmpty else { return Suggestions() }
+    func suggestions(
+        for word: String, previous: String?, keys: EnglishTyping.Keys?, autocorrects: Bool, smartQuotes: Bool
+    ) -> Suggestions {
+        guard !word.isEmpty else {
+            // After a space: the likeliest next words.
+            guard let previous, !previous.isEmpty, let english else { return Suggestions() }
+            return Suggestions(others: english.nextWords(after: previous, limit: 3).map {
+                smartQuotes ? $0.replacingOccurrences(of: "'", with: "’") : $0
+            })
+        }
         let capital = word.first?.isUppercase == true
         func shaped(_ candidate: String) -> String {
             capital ? candidate.prefix(1).uppercased() + candidate.dropFirst() : candidate
@@ -134,15 +191,21 @@ final class TypingAssistant {
             guard others.count < 3, seen.insert(candidate.lowercased()).inserted else { return }
             others.append(candidate)
         }
-        if autocorrects, let fix = correction(for: word, smartQuotes: smartQuotes) {
-            seen.insert(fix.lowercased())
-            if !checker.isWord(word) { checker.guesses(for: word).prefix(4).map(shaped).forEach(add) }
-            return Suggestions(typed: word, correction: fix, others: Array(others.prefix(1)))
+        if autocorrects {
+            let decision = decide(word, previous: previous, keys: keys, smartQuotes: smartQuotes)
+            if let fix = decision.replacement {
+                seen.insert(fix.lowercased())
+                decision.readings.forEach(add)
+                if others.isEmpty, !checker.isWord(word) { checker.guesses(for: word).prefix(3).map(shaped).forEach(add) }
+                return Suggestions(typed: word, correction: fix, others: Array(others.prefix(1)))
+            }
+            decision.readings.prefix(1).forEach(add)
         }
         // Names first: the strip is where people pick a friend's name half typed.
         let lower = word.lowercased()
         names.filter { $0.hasPrefix(lower) && $0 != lower }.sorted().prefix(2)
             .map { $0.prefix(1).uppercased() + $0.dropFirst() }.forEach(add)
+        english?.completions(of: word, after: previous, limit: 3).map(shaped).forEach(add)
         if !checker.isWord(word) { checker.guesses(for: word).map(shaped).forEach(add) }
         checker.completions(for: word).map(shaped).forEach(add)
         return Suggestions(others: others)

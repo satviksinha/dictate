@@ -28,6 +28,8 @@ final class KeyPad: UIView {
     var onKey: ((Key) -> Void)?
     /// Called on every touch-down, for haptics.
     var onTouchDown: (() -> Void)?
+    /// Where the finger was when a character key typed, in this view's points.
+    var onCharacterTap: ((CGPoint) -> Void)?
 
     var face: Face = .letters { didSet { if face != oldValue { rebuild() } } }
     var shift: Shift = .off { didSet { if shift != oldValue { setNeedsDisplay() } } }
@@ -42,6 +44,7 @@ final class KeyPad: UIView {
     /// What one finger is doing.
     private enum Gesture {
         case key(Placed)
+        /// A key, and where the finger is on it.
         /// Held on a letter: choosing among its accents.
         case accents(Placed, options: [String], chosen: Int)
         /// Dragging on the space bar: moving the cursor.
@@ -51,6 +54,8 @@ final class KeyPad: UIView {
     private var rows: [[Placed]] = []
     private var touches: [ObjectIdentifier: Gesture] = [:]
     private var startPoints: [ObjectIdentifier: CGPoint] = [:]
+    /// Where each finger last chose its key.
+    private var keyPoints: [ObjectIdentifier: CGPoint] = [:]
     private var holdTimers: [ObjectIdentifier: Timer] = [:]
     private var deleteTimer: Timer?
     private var deletesSoFar = 0
@@ -181,10 +186,11 @@ final class KeyPad: UIView {
                 else { continue }
                 holdTimers.removeValue(forKey: other)?.invalidate()
                 self.touches[other] = nil
-                fire(held.key)
+                fire(held.key, at: keyPoints.removeValue(forKey: other))
             }
             self.touches[id] = .key(placed)
             startPoints[id] = touch.location(in: self)
+            keyPoints[id] = touch.location(in: self)
             UIDevice.current.playInputClick()
             onTouchDown?()
             switch placed.key {
@@ -229,6 +235,7 @@ final class KeyPad: UIView {
                     // Sliding to the next key before lifting types that one, as Apple's does.
                     holdTimers.removeValue(forKey: id)?.invalidate()
                     self.touches[id] = .key(moved)
+                    keyPoints[id] = point
                     if case .character(let text) = moved.key { popup.show(letter: shown(text), over: moved.frame) }
                 }
             case .accents(let placed, let options, _):
@@ -247,13 +254,14 @@ final class KeyPad: UIView {
             let id = ObjectIdentifier(touch)
             holdTimers.removeValue(forKey: id)?.invalidate()
             startPoints[id] = nil
+            defer { keyPoints[id] = nil }
             guard let gesture = self.touches.removeValue(forKey: id) else { continue }
             switch gesture {
             case .key(let placed):
                 switch placed.key {
                 case .delete: stopRepeatingDelete()
                 case .shift: break
-                default: fire(placed.key)
+                default: fire(placed.key, at: keyPoints[id])
                 }
             case .accents(_, let options, let chosen):
                 onKey?(.character(options[chosen]))
@@ -315,11 +323,37 @@ final class KeyPad: UIView {
         face == .letters && shift != .off ? text.uppercased() : text
     }
 
-    private func fire(_ key: Key) {
+    private func fire(_ key: Key, at point: CGPoint? = nil) {
         switch key {
         case .face(let next): face = next
+        case .character:
+            // The tap first, so the keyboard knows where this letter was aimed when it arrives.
+            if let point { onCharacterTap?(point) }
+            onKey?(key)
         default: onKey?(key)
         }
+    }
+
+    /// The letter keys' centres and spacing, for reading taps as words. nil off the letters face.
+    var letterGeometry: (centres: [Character: CGPoint], pitch: CGSize, bottomRowY: CGFloat, space: CGRect?)? {
+        guard face == .letters, rows.count == 4 else { return nil }
+        var centres: [Character: CGPoint] = [:]
+        var bottom: CGFloat = 0
+        var space: CGRect?
+        for placed in rows.flatMap({ $0 }) {
+            switch placed.key {
+            case .character(let text):
+                guard let letter = text.first, letter.isLetter else { continue }
+                centres[letter] = CGPoint(x: placed.frame.midX, y: placed.frame.midY)
+                bottom = max(bottom, placed.frame.midY)
+            case .space:
+                space = placed.frame
+            default:
+                break
+            }
+        }
+        let first = rows[0][0].frame
+        return (centres, CGSize(width: first.width + Self.keyGap, height: Self.rowHeight + Self.rowGap), bottom, space)
     }
 
     private func tapShift() {

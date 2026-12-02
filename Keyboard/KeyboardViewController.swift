@@ -1,4 +1,5 @@
 import DictationCore
+import TypingModel
 import UIKit
 
 /// The Dictate keyboard: ordinary typing keys with a microphone in the bar above them.
@@ -472,6 +473,22 @@ final class KeyboardViewController: UIInputViewController {
 
     private var smartQuotes: Bool { textDocumentProxy.smartQuotesType != .no }
 
+    /// The letter keys where they are now, for reading taps as words.
+    private var letterKeys: EnglishTyping.Keys? {
+        keyPad.letterGeometry.map { .init(centres: $0.centres, pitch: $0.pitch, bottomRowY: $0.bottomRowY, space: $0.space) }
+    }
+
+    /// The word before the one being typed, which steers corrections and predictions.
+    private var previousWord: String? {
+        let before = textDocumentProxy.documentContextBeforeInput ?? ""
+        let current = TypingRules.currentWord(before: before)
+        let rest = before.dropLast(current.count)
+        // A sentence end means a fresh start: nothing before it predicts the next word.
+        guard let last = rest.last(where: { !$0.isWhitespace }), last.isLetter || last == "'" || last == "’" else { return nil }
+        let word = TypingRules.currentWord(before: String(rest.reversed().drop(while: { $0.isWhitespace }).reversed()))
+        return word.isEmpty ? nil : word
+    }
+
     private func handle(_ key: KeyPad.Key) {
         swappable = nil
         if case .notice = mode { mode = .idle }
@@ -518,7 +535,9 @@ final class KeyboardViewController: UIInputViewController {
     private func correctWord(ending terminator: String) -> Bool {
         let proxy = textDocumentProxy
         let word = TypingRules.currentWord(before: proxy.documentContextBeforeInput)
-        guard autocorrects, let fix = typing.correction(for: word, smartQuotes: smartQuotes) else { return false }
+        guard autocorrects,
+            let fix = typing.correction(for: word, previous: previousWord, keys: letterKeys, smartQuotes: smartQuotes)
+        else { return false }
         for _ in word { proxy.deleteBackward() }
         proxy.insertText(fix)
         typing.didCorrect(.init(original: word, replacement: fix, terminator: terminator))
@@ -583,14 +602,17 @@ final class KeyboardViewController: UIInputViewController {
             }
             keyPad.shift = wantsCapital ? .once : .off
         }
-        showSuggestions(for: TypingRules.currentWord(before: before))
+        let word = TypingRules.currentWord(before: before)
+        typing.wordChanged(to: word)
+        showSuggestions(for: word)
         render()
     }
 
     private func showSuggestions(for word: String) {
         suggestionRow.arrangedSubviews.forEach { $0.removeFromSuperview() }
         guard mode == .idle else { return }
-        let found = typing.suggestions(for: word, autocorrects: autocorrects, smartQuotes: smartQuotes)
+        let found = typing.suggestions(
+            for: word, previous: previousWord, keys: letterKeys, autocorrects: autocorrects, smartQuotes: smartQuotes)
         guard !found.isEmpty else { return }
         func button(_ title: String, bold: Bool = false, action: @escaping () -> Void) -> UIButton {
             let button = UIButton(type: .system)
@@ -831,6 +853,7 @@ final class KeyboardViewController: UIInputViewController {
         panel.addSubview(panelStack)
 
         keyPad.onKey = { [weak self] key in self?.handle(key) }
+        keyPad.onCharacterTap = { [weak self] point in self?.typing.noteTap(point) }
         // A light tap on every key, as Apple's keyboard gives. iOS only lets a keyboard with
         // Full Access use the haptic engine.
         keyPad.onTouchDown = { [weak self] in
