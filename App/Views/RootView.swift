@@ -70,9 +70,17 @@ private struct TabBar: View {
     let record: () -> Void
 
     var body: some View {
-        HStack {
-            item(.home, "Home", symbol: "house")
-            Spacer()
+        // The mic sits on its own layer above the glass, so the bar never draws over it.
+        ZStack(alignment: .top) {
+            HStack {
+                item(.home, "Home", symbol: "house")
+                Spacer()
+                item(.settings, "Settings", symbol: "gearshape")
+            }
+            .padding(.horizontal, 34)
+            .frame(height: 62)
+            .glassEffect(.regular, in: Capsule())
+            .padding(.top, 18)
             Button(action: record) {
                 Image(systemName: "mic.fill")
                     .font(.system(size: 24, weight: .semibold))
@@ -83,13 +91,8 @@ private struct TabBar: View {
             }
             .accessibilityLabel("Start dictation")
             .accessibilityIdentifier("recordButton")
-            .offset(y: -18)
-            Spacer()
-            item(.settings, "Settings", symbol: "gearshape")
+            .zIndex(1)
         }
-        .padding(.horizontal, 34)
-        .frame(height: 62)
-        .glassEffect(.regular, in: Capsule())
         .padding(.horizontal, 18)
         .padding(.bottom, 4)
     }
