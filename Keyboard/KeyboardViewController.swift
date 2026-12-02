@@ -36,6 +36,8 @@ final class KeyboardViewController: UIInputViewController {
     private var observer: DarwinObserver?
     private var timer: Timer?
     private let memory = UserDefaults(suiteName: DictateLink.group)
+    private lazy var typing = TypingAssistant(memory: memory)
+    private let haptics = UIImpactFeedbackGenerator(style: .light)
     private var cleaning: Task<Void, Never>?
     /// The recorder that works inside the keyboard. Made on first use.
     private var inKeyboard: InKeyboardDictation?
@@ -76,6 +78,7 @@ final class KeyboardViewController: UIInputViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         buildLayout()
+        typing.load(from: self, dictionary: link?.readDictionary())
         render()
     }
 
@@ -88,6 +91,7 @@ final class KeyboardViewController: UIInputViewController {
             Task { @MainActor in self?.refresh() }
         }
         globe.isHidden = !needsInputModeSwitchKey
+        keyPad.returnTitle = ReturnKeyLabel.title(for: textDocumentProxy.returnKeyType)
         // Tells the app's setup screens that the keyboard is on screen with Full Access.
         try? link?.keyboardSeen(at: .now)
         if mode == .opening { mode = .idle }
@@ -456,36 +460,113 @@ final class KeyboardViewController: UIInputViewController {
         updateTyping()
     }
 
+    /// Autocorrect stays out of fields that ask for it off, and of addresses.
+    private var autocorrects: Bool {
+        let proxy = textDocumentProxy
+        if proxy.autocorrectionType == .no { return false }
+        switch proxy.keyboardType {
+        case .URL, .emailAddress, .twitter: return false
+        default: return true
+        }
+    }
+
+    private var smartQuotes: Bool { textDocumentProxy.smartQuotesType != .no }
+
     private func handle(_ key: KeyPad.Key) {
         swappable = nil
         if case .notice = mode { mode = .idle }
         let proxy = textDocumentProxy
         let before = proxy.documentContextBeforeInput
+        if key != .delete { typing.forgetCorrection() }
         switch key {
         case .character(let character):
             if autoSpace, ".,?!:;".contains(character), before?.last == " " { proxy.deleteBackward() }
             let upper = keyPad.face == .letters && keyPad.shift != .off
-            proxy.insertText(upper ? character.uppercased() : character)
+            if ".,?!:;".contains(character) { correctWord(ending: character) }
+            var typed = upper ? character.uppercased() : character
+            if smartQuotes { typed = SmartQuotes.curl(typed, before: proxy.documentContextBeforeInput ?? "") }
+            proxy.insertText(typed)
             if keyPad.shift == .once { keyPad.shift = .off }
             if keyPad.face != .letters, character == "'" { keyPad.face = .letters }
         case .space:
             if lastKeyWasSpace, TypingRules.doubleSpaceMakesFullStop(before: before) {
                 proxy.deleteBackward()
                 proxy.insertText(". ")
-            } else {
+            } else if !correctWord(ending: " ") {
                 proxy.insertText(" ")
             }
             if keyPad.face != .letters { keyPad.face = .letters }
         case .ret:
             proxy.insertText("\n")
         case .delete:
-            proxy.deleteBackward()
+            if !undoCorrection() { proxy.deleteBackward() }
+        case .deleteWord:
+            deleteWord()
+        case .moveCursor(let offset):
+            proxy.adjustTextPosition(byCharacterOffset: offset)
         case .shift, .face:
             break
         }
         lastKeyWasSpace = key == .space
         autoSpace = false
         updateTyping()
+    }
+
+    /// Corrects the word before the cursor as it ends. With a space as the ending, the space is
+    /// typed here too, and true comes back.
+    @discardableResult
+    private func correctWord(ending terminator: String) -> Bool {
+        let proxy = textDocumentProxy
+        let word = TypingRules.currentWord(before: proxy.documentContextBeforeInput)
+        guard autocorrects, let fix = typing.correction(for: word, smartQuotes: smartQuotes) else { return false }
+        for _ in word { proxy.deleteBackward() }
+        proxy.insertText(fix)
+        typing.didCorrect(.init(original: word, replacement: fix, terminator: terminator))
+        if terminator == " " {
+            proxy.insertText(" ")
+            return true
+        }
+        return false
+    }
+
+    /// Delete straight after an autocorrection puts back what was typed, and remembers it.
+    private func undoCorrection() -> Bool {
+        guard let last = typing.lastCorrection else { return false }
+        let proxy = textDocumentProxy
+        let expected = last.replacement + last.terminator
+        guard (proxy.documentContextBeforeInput ?? "").hasSuffix(expected) else {
+            typing.forgetCorrection()
+            return false
+        }
+        for _ in expected { proxy.deleteBackward() }
+        proxy.insertText(last.original)
+        typing.keep(last.original)
+        return true
+    }
+
+    /// Deletes the word before the cursor, with the spaces after it; or one mark of punctuation.
+    private func deleteWord() {
+        let proxy = textDocumentProxy
+        let before = proxy.documentContextBeforeInput ?? ""
+        guard !before.isEmpty else {
+            proxy.deleteBackward()
+            return
+        }
+        var count = 0
+        var rest = Substring(before)
+        while let last = rest.last, last == " " {
+            count += 1
+            rest = rest.dropLast()
+        }
+        if let last = rest.last, !(last.isLetter || last.isNumber || last == "'" || last == "’") {
+            count += 1
+        } else {
+            while let last = rest.last, last.isLetter || last.isNumber || last == "'" || last == "’" {
+                count += 1
+                rest = rest.dropLast()
+            }
+        }
+        for _ in 0..<max(count, 1) { proxy.deleteBackward() }
     }
 
     /// Sets shift for the start of a sentence and refreshes the suggestions.
@@ -508,29 +589,32 @@ final class KeyboardViewController: UIInputViewController {
 
     private func showSuggestions(for word: String) {
         suggestionRow.arrangedSubviews.forEach { $0.removeFromSuperview() }
-        guard !word.isEmpty, mode == .idle else { return }
-        let checker = UITextChecker()
-        let range = NSRange(location: 0, length: (word as NSString).length)
-        let language = "en_US"
-        var found: [String] = []
-        let misspelled = checker.rangeOfMisspelledWord(
-            in: word, range: range, startingAt: 0, wrap: false, language: language).location != NSNotFound
-        if misspelled { found += checker.guesses(forWordRange: range, in: word, language: language) ?? [] }
-        found += checker.completions(forPartialWordRange: range, in: word, language: language) ?? []
-        var seen = Set([word.lowercased()])
-        let capital = word.first?.isUppercase == true
-        let picks = found.compactMap { candidate -> String? in
-            guard seen.insert(candidate.lowercased()).inserted else { return nil }
-            return capital ? candidate.prefix(1).uppercased() + candidate.dropFirst() : candidate
-        }.prefix(3)
-        for pick in picks {
+        guard mode == .idle else { return }
+        let found = typing.suggestions(for: word, autocorrects: autocorrects, smartQuotes: smartQuotes)
+        guard !found.isEmpty else { return }
+        func button(_ title: String, bold: Bool = false, action: @escaping () -> Void) -> UIButton {
             let button = UIButton(type: .system)
-            button.setTitle(pick, for: .normal)
-            button.titleLabel?.font = .systemFont(ofSize: 17)
+            button.setTitle(title, for: .normal)
+            button.titleLabel?.font = .systemFont(ofSize: 17, weight: bold ? .semibold : .regular)
             button.titleLabel?.lineBreakMode = .byTruncatingTail
             button.tintColor = .label
-            button.addAction(UIAction { [weak self] _ in self?.use(pick, replacing: word) }, for: .touchUpInside)
-            suggestionRow.addArrangedSubview(button)
+            button.addAction(UIAction { _ in action() }, for: .touchUpInside)
+            return button
+        }
+        if let typed = found.typed {
+            // Keeps exactly what was typed, and remembers it.
+            suggestionRow.addArrangedSubview(button("“\(typed)”") { [weak self] in
+                self?.typing.keep(typed)
+                self?.use(typed, replacing: word)
+            })
+        }
+        if let correction = found.correction {
+            suggestionRow.addArrangedSubview(button(correction, bold: true) { [weak self] in
+                self?.use(correction, replacing: word)
+            })
+        }
+        for other in found.others {
+            suggestionRow.addArrangedSubview(button(other) { [weak self] in self?.use(other, replacing: word) })
         }
     }
 
@@ -747,6 +831,12 @@ final class KeyboardViewController: UIInputViewController {
         panel.addSubview(panelStack)
 
         keyPad.onKey = { [weak self] key in self?.handle(key) }
+        // A light tap on every key, as Apple's keyboard gives. iOS only lets a keyboard with
+        // Full Access use the haptic engine.
+        keyPad.onTouchDown = { [weak self] in
+            guard let self, self.hasFullAccess else { return }
+            self.haptics.impactOccurred(intensity: 0.6)
+        }
 
         let keys = UIView()
         for view in [keyPad, panel] {
