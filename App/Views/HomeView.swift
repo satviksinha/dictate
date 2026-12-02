@@ -139,9 +139,11 @@ private struct EntryCard: View {
                 .multilineTextAlignment(.leading)
             HStack(spacing: 6) {
                 Text(dictation.createdAt, format: .dateTime.hour().minute())
-                if dictation.isTestCase {
-                    Text("· test case").foregroundStyle(Theme.accentText)
-                }
+                #if DEBUG
+                    if dictation.isTestCase {
+                        Text("· test case").foregroundStyle(Theme.accentText)
+                    }
+                #endif
                 Spacer(minLength: 8)
                 Text(HistoryDigest.summary(dictation))
                     .foregroundStyle(summaryIsGood ? Theme.accentText : Theme.secondary)

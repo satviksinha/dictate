@@ -21,12 +21,9 @@ final class AppModel {
     private(set) var dictations: [Dictation] = []
     /// Set by the Start dictation intent; the root view starts recording once it is on screen.
     var pendingStart = false
-    @ObservationIgnored private var didAutoStart = false
     @ObservationIgnored private var usingFakes = false
     /// Set when the open model was cut off because the app stopped being active mid-cleanup.
     @ObservationIgnored private var cleanupInterrupted = false
-    /// Set when the keyboard opened the app; that launch must not start a recording of its own.
-    @ObservationIgnored private var openedByKeyboard = false
 
     static let shared = AppModel()
 
@@ -188,7 +185,6 @@ final class AppModel {
     /// The keyboard opens the app with this to turn listening on.
     func open(_ url: URL) {
         guard url.scheme == DictateLink.listenURL.scheme, url.host == DictateLink.listenURL.host else { return }
-        openedByKeyboard = true
         Task { await bridge.startListening() }
     }
 
@@ -203,8 +199,6 @@ final class AppModel {
 
     private func appDidBecomeActive() {
         GPUGate.shared.reopen()
-        // Opening the app arms the keyboard, so its first tap does not have to come here.
-        if settings.listenOnOpen, !bridge.isListening, !onboarding.isShowing { Task { await bridge.startListening() } }
         bridge.applyResults()
         guard cleanupInterrupted else { return }
         cleanupInterrupted = false
@@ -217,11 +211,10 @@ final class AppModel {
         }
     }
 
-    /// Called whenever the app becomes active. Starts recording on a cold launch when the
-    /// setting is on, and any time the Start dictation intent asked for it.
+    /// Called whenever the app becomes active. Starts recording when the Start dictation
+    /// intent (Action Button, Control Center, Shortcuts) asked for it. Opening the app on its
+    /// own just shows the home screen: the mic is one tap away.
     func autoStartIfNeeded() {
-        let firstActivation = !didAutoStart
-        didAutoStart = true
         // The first-run flow decides when the first recording happens.
         if onboarding.isShowing {
             pendingStart = false
@@ -230,11 +223,6 @@ final class AppModel {
         if pendingStart {
             pendingStart = false
             startDictation()
-        } else if firstActivation && settings.autoStart {
-            // A launch from the keyboard is for listening, not for recording here. The keyboard
-            // leaves a note in the shared folder before it opens the app, so no timing is involved.
-            let forKeyboard = openedByKeyboard || DictateLink.link?.startRequested(now: .now) == true
-            if !forKeyboard { startDictation() }
         }
     }
 

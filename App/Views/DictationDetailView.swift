@@ -40,10 +40,13 @@ struct DictationDetailView: View {
                         .font(.footnote)
                         .foregroundStyle(Theme.secondary)
                         .lineSpacing(3)
-                    if let attempt = dictation.rejectedCleanup {
-                        rejected(attempt, reason: dictation.rejectionReason)
-                    }
-                    testing(dictation)
+                    #if DEBUG
+                        // Developer tools: the model's rejected answer and test cases.
+                        if let attempt = dictation.rejectedCleanup {
+                            rejected(attempt, reason: dictation.rejectionReason)
+                        }
+                        testing(dictation)
+                    #endif
                 }
                 .padding(.horizontal, 18)
                 .padding(.top, 8)

@@ -47,36 +47,25 @@ struct SettingsView: View {
                     settingRow("keyboard", "Keyboard", value: model.onboarding.keyboardEnabled ? "On" : "Set up")
                 }
                 .foregroundStyle(Theme.text)
-                NavigationLink {
-                    EvalView(model: model)
-                } label: {
-                    settingRow("chart.bar.xaxis", "Compare models", value: nil)
-                }
             } footer: {
-                Text("The dictionary fixes names the transcriber gets wrong. Compare models scores each one on your own test cases.")
+                Text("The dictionary fixes names the transcriber gets wrong.")
             }
 
-            Section {
-                Toggle("Start recording when the app opens", isOn: $settings.autoStart).tint(Theme.accentText)
-            }
-
-            Section {
-                Toggle("Listen when Dictate opens", isOn: $settings.listenOnOpen).tint(Theme.accentText)
-                Picker("Keep listening for", selection: $settings.sessionMinutes) {
-                    ForEach(Settings.sessionChoices, id: \.self) { minutes in
-                        Text(Self.describe(minutes)).tag(minutes)
+            #if DEBUG
+                // Tools for choosing models and prompts. Debug builds only: not in TestFlight or
+                // the App Store.
+                Section {
+                    NavigationLink {
+                        EvalView(model: model)
+                    } label: {
+                        settingRow("chart.bar.xaxis", "Compare models", value: nil)
                     }
+                } header: {
+                    Text("Developer")
+                } footer: {
+                    Text("Scores each model on your test cases. Only in debug builds.")
                 }
-                if model.bridge.isListening {
-                    Button("Stop listening") { Task { await model.bridge.stopListening() } }
-                } else {
-                    Button("Listen for the keyboard now") { Task { await model.bridge.startListening() } }
-                }
-            } header: {
-                Text("Keyboard fallback")
-            } footer: {
-                Text("The keyboard records by itself, so you can leave this off. It is only used if recording inside the keyboard stops working: the app then listens in the background and records for the keyboard. While listening is on, iOS shows its orange dot. Nothing is kept unless you dictate.")
-            }
+            #endif
 
             Section {
                 Button("Set up again") { model.onboarding.open() }
@@ -96,19 +85,10 @@ struct SettingsView: View {
         // Room for the tab bar.
         .safeAreaPadding(.bottom, 80)
         .confirmationDialog(
-            "Delete every dictation, recording and test case?", isPresented: $confirmingClear,
+            "Delete every dictation and recording?", isPresented: $confirmingClear,
             titleVisibility: .visible
         ) {
             Button("Delete everything", role: .destructive) { model.clearHistory() }
-        }
-    }
-
-    static func describe(_ minutes: Int) -> String {
-        switch minutes {
-        case 0: "Until I turn it off"
-        case 60: "1 hour"
-        case let m where m > 60: "\(m / 60) hours"
-        default: "\(minutes) minutes"
         }
     }
 
