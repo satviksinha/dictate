@@ -479,6 +479,7 @@ private struct KeyboardSetupStep: View {
     @State private var wentToSettings = false
     @State private var added = false
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         VStack(spacing: 0) {
@@ -518,7 +519,7 @@ private struct KeyboardSetupStep: View {
             }
         }
         .animation(.spring(response: 0.4, dampingFraction: 0.7), value: added)
-        .onAppear { onboarding.guide.play() }
+        .onAppear { onboarding.guide.play(dark: colorScheme == .dark) }
         .onDisappear { onboarding.guide.stop() }
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active, wentToSettings else { return }
@@ -531,7 +532,7 @@ private struct KeyboardSetupStep: View {
                     onboarding.advance()
                 }
             } else {
-                onboarding.guide.play()
+                onboarding.guide.play(dark: colorScheme == .dark)
             }
         }
     }
