@@ -5,6 +5,7 @@
 //   "dictation" = DictationTranscriber with punctuation
 //   "live"      = SpeechTranscriber fed 85 ms buffers in real time, set up exactly as the app's live recording
 //   "livefast"  = the same buffers with no waiting between them
+//   "keyboard"  = the live buffers with fast results on, set up exactly as the keyboard's own recording
 // STT_JOBS files run at once (default 1).
 
 import AVFoundation
@@ -64,9 +65,10 @@ struct LiveError: Error {}
 
 /// Feeds the file to the transcriber the way the app's microphone tap does: small buffers,
 /// converted to the analyzer's format, with volatile results on.
-func live(_ url: URL, paced: Bool) async throws -> String {
+func live(_ url: URL, paced: Bool, fast: Bool = false) async throws -> String {
     let transcriber = SpeechTranscriber(
-        locale: locale, transcriptionOptions: [], reportingOptions: [.volatileResults], attributeOptions: [])
+        locale: locale, transcriptionOptions: [],
+        reportingOptions: fast ? [.volatileResults, .fastResults] : [.volatileResults], attributeOptions: [])
     try await install([transcriber])
     guard let target = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber]) else { throw LiveError() }
     let file = try AVAudioFile(forReading: url)
@@ -133,6 +135,7 @@ let env = ProcessInfo.processInfo.environment
 let all: [String: @Sendable (URL) async throws -> String] = [
     "speech": speech, "dictation": dictation,
     "live": { try await live($0, paced: true) }, "livefast": { try await live($0, paced: false) },
+    "keyboard": { try await live($0, paced: true, fast: true) },
 ]
 let engines = (env["STT_ENGINES"] ?? "speech,dictation").split(separator: ",").map(String.init).filter { all[$0] != nil }
 let jobs = max(1, Int(env["STT_JOBS"] ?? "1") ?? 1)

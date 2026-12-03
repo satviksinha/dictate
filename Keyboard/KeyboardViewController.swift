@@ -101,8 +101,10 @@ final class KeyboardViewController: UIInputViewController {
             Task { @MainActor in self?.refresh() }
         }
         timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+            MemoryLog.sample()
             Task { @MainActor in self?.refresh() }
         }
+        MemoryLog.note("appeared")
         globe.isHidden = !needsInputModeSwitchKey
         keyPad.returnTitle = ReturnKeyLabel.title(for: textDocumentProxy.returnKeyType)
         // Tells the app's setup screens that the keyboard is on screen with Full Access.
@@ -210,6 +212,7 @@ final class KeyboardViewController: UIInputViewController {
         let recorder = inKeyboard ?? InKeyboardDictation(host: view)
         inKeyboard = recorder
         recorder.onEvent = { [weak self] event in self?.handle(event) }
+        MemoryLog.note("mic-tapped")
         recorder.start(dictionary: link?.readDictionary())
     }
 
@@ -219,6 +222,7 @@ final class KeyboardViewController: UIInputViewController {
         case .started(let microphone):
             source.text = microphone
             if mode == .waitingToRecord { mode = .recording }
+            MemoryLog.note("recording")
         case .level(let level):
             waveform.level = level
         case .text(let heard):
@@ -247,8 +251,10 @@ final class KeyboardViewController: UIInputViewController {
         guard mode == .recording || mode == .waitingToRecord, let recorder = inKeyboard else { return }
         let startedAt = recorder.startedAt ?? .now
         mode = .finishing
+        MemoryLog.note("stop-tapped")
         Task { @MainActor in
             let heard = await recorder.stop()
+            MemoryLog.note("heard words=\(heard.split(separator: " ").count)")
             guard recordingHere, mode == .finishing else { return }
             if heard.isEmpty {
                 recordingHere = false
@@ -389,6 +395,7 @@ final class KeyboardViewController: UIInputViewController {
                     }
                 }
             }
+            MemoryLog.note("cleaned status=\(result.status.rawValue)")
             guard !Task.isCancelled, mode == .cleaning else { return }
             cleaning = nil
             let typed = type(result.text)
