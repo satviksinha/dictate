@@ -636,10 +636,20 @@ private struct ModelStep: View {
                 }
             case .notDownloaded:
                 FactList(facts: [
-                    ("sparkles", "Qwen3.5 2B tidies text in the app better than the built-in model."),
+                    (
+                        "sparkles",
+                        AppleCleaner.isAvailable
+                            ? "Qwen3.5 2B tidies text in the app better than the built-in model."
+                            : "Qwen3.5 2B tidies text in the app: punctuation, lists and slips of the tongue."
+                    ),
                     ("iphone", "It runs on this iPhone, so nothing you say leaves it."),
                     ("arrow.down.circle", "One download, \(Settings.defaultOpenModelDownload). Wi-Fi recommended."),
-                    ("keyboard", "The keyboard keeps using Apple's model, which is built in."),
+                    (
+                        "keyboard",
+                        AppleCleaner.isAvailable
+                            ? "The keyboard keeps using Apple's model, which is built in."
+                            : "The keyboard takes out ums, repeats and slips with plain rules."
+                    ),
                 ])
             }
             Spacer()

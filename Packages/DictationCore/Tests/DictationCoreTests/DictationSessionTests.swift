@@ -136,6 +136,7 @@ import Testing
             (TranscriberError.microphoneDenied, "Dictate needs the microphone. Turn it on in Settings."),
             (.speechModelUnavailable, "The speech model isn't on this iPhone yet. Connect to the internet once and try again."),
             (.microphoneUnavailable, "The microphone is busy. Try again in a moment."),
+            (.speechUnsupported, "This iPhone can't run Apple's on-device speech model, so Dictate can't transcribe on it."),
         ] {
             transcriber.startError = error
             let session = makeSession(cleaner: nil)

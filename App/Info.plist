@@ -33,6 +33,8 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>DictateAppGroup</key>
 	<string>group.$(BUNDLE_PREFIX).dictate</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Dictate records your voice to turn it into text. Audio stays on this iPhone.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>

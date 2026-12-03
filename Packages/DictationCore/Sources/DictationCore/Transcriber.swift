@@ -22,6 +22,8 @@ public enum TranscriberError: Error, Sendable, Equatable {
     case microphoneDenied
     /// The on-device speech model is not installed and could not be fetched.
     case speechModelUnavailable
+    /// This iPhone's hardware cannot run the on-device speech model (iPhone 11 and SE 2).
+    case speechUnsupported
     /// The microphone gave no usable audio, for example during a call.
     case microphoneUnavailable
 
@@ -30,6 +32,8 @@ public enum TranscriberError: Error, Sendable, Equatable {
         case .microphoneDenied: "Dictate needs the microphone. Turn it on in Settings."
         case .speechModelUnavailable:
             "The speech model isn't on this iPhone yet. Connect to the internet once and try again."
+        case .speechUnsupported:
+            "This iPhone can't run Apple's on-device speech model, so Dictate can't transcribe on it."
         case .microphoneUnavailable: "The microphone is busy. Try again in a moment."
         }
     }
