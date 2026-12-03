@@ -106,6 +106,13 @@ import Testing
         #expect(RuleCleanup.clean(kept) == kept)
     }
 
+    @Test func aQuestionKeepsItsQuestionMarkWhenTheValueIsTakenBack() {
+        #expect(
+            RuleCleanup.clean("Are you available on Friday at three? No, actually four. Best, Sarah.")
+                == "Are you available on Friday at four? Best, Sarah.")
+        #expect(RuleCleanup.clean("Can we book 4 people? Sorry, 5 people.") == "Can we book 5 people?")
+    }
+
     @Test func aMarkerWithNothingTakenBackStays() {
         for kept in ["Sorry, I mean it.", "Actually, no, I can't come.", "It costs 5, I mean, that's cheap."] {
             #expect(RuleCleanup.clean(kept) == kept)

@@ -25,10 +25,10 @@ public struct CleanupResult: Sendable, Equatable {
     }
 }
 
-/// Runs a cleaner over a transcript chunk by chunk. Any chunk that fails, times out or is
-/// rejected by the guard gets the rule-based cleanup instead, which only removes stutters and
-/// the like, so the result is never worse than the transcript. Every chunk then gets
-/// `SpokenLayout`, whoever tidied it.
+/// Runs a cleaner over a transcript chunk by chunk. Every chunk then gets the rule-based
+/// cleanup, which only removes stutters and the like, and `SpokenLayout`. A chunk whose model
+/// output failed, timed out or was rejected by the guard gets those two alone, so the result is
+/// never worse than the transcript.
 public struct CleanupPipeline: Sendable {
     /// Transcripts up to this many words are cleaned in one go.
     public static let singleChunkWordLimit = 150
@@ -89,9 +89,10 @@ public struct CleanupPipeline: Sendable {
             if let cleaned {
                 switch CleanupGuard.check(raw: chunk, cleaned: cleaned, level: guardLevel) {
                 case .accept:
-                    // Menu paths and web addresses are laid out by rule, so they do not depend
-                    // on which model answered.
-                    finished.append(rules ? SpokenLayout.apply(cleaned) : cleaned)
+                    // A model can hand back a stutter or a taken-back number untouched, and can
+                    // leave a menu path as a sentence. The fixed steps run after it, so those
+                    // do not depend on which model answered.
+                    finished.append(rules ? SpokenLayout.apply(RuleCleanup.clean(cleaned)) : cleaned)
                     accepted += 1
                 case .reject(let reason):
                     finished.append(heard(chunk))

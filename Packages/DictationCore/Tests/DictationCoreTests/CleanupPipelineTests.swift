@@ -128,6 +128,24 @@ import Testing
         #expect(result.text == "It's under settings and then notifications.")
     }
 
+    @Test func whatTheModelLeftInIsStillTakenOutByTheRules() async {
+        // What the phone's model returned for this sentence: the words untouched.
+        let cleaner = FakeCleaner { raw, _ in raw }
+        let result = await CleanupPipeline(cleaner: cleaner, guardLevel: .strict)
+            .run("Book the table for 4 people. Sorry, 5 people at the Italian place.") { _ in }
+        #expect(result.text == "Book the table for 5 people at the Italian place.")
+        #expect(result.status == .cleaned)
+        #expect(!result.cleanedByRules)
+    }
+
+    @Test func theRulesKeepTheLayoutTheModelWrote() async {
+        let written = "Three things for the trip:\n1. Book the flights\n2. Book the hotel\n\nThen call me."
+        let cleaner = FakeCleaner { _, _ in written }
+        let result = await CleanupPipeline(cleaner: cleaner)
+            .run("three things for the trip book the flights book the hotel then call me") { _ in }
+        #expect(result.text == written)
+    }
+
     @Test func rulesCanBeLeftOutToMeasureAModelAlone() async {
         let cleaner = FakeCleaner { _, _ in throw CleanerError.unavailable }
         let result = await CleanupPipeline(cleaner: cleaner, rules: false).run("the the plan works") { _ in }
