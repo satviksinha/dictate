@@ -2,7 +2,7 @@ import Foundation
 
 /// Turns a raw transcript into a tidied message.
 public protocol Cleaner: Sendable {
-    /// "mlx:<model id>" or "apple". Stored with each dictation.
+    /// "mlx:<model id>", "apple" or "rules". Stored with each dictation.
     var name: String { get }
 
     /// Returns the cleaned text. Calls `onPartial` with the cumulative text so far while generating.

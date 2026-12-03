@@ -167,13 +167,10 @@ public final class DictationSession {
 
     private func clean(_ original: Dictation, since start: Date) async -> Dictation {
         var dictation = original
-        guard let cleaner = await cleaner() else {
-            dictation.cleanedText = nil
-            dictation.cleanupStatus = .uncleaned
-            return dictation
-        }
+        // With no model the rules still take out stutters and the like.
+        let cleaner = await cleaner()
         let raw = dictation.rawText
-        let fallback = await fallbackCleaner()
+        let fallback = cleaner == nil ? nil : await fallbackCleaner()
         let result = await CleanupPipeline(cleaner: cleaner, fallback: fallback).run(raw) { [weak self] partial in
             Task { @MainActor in
                 guard let self, case .cleaning = self.state else { return }
@@ -185,7 +182,13 @@ public final class DictationSession {
         dictation.rejectedCleanup =
             result.rejectedOutputs.isEmpty ? nil : result.rejectedOutputs.joined(separator: "\n\n")
         dictation.rejectionReason = result.rejections.first
-        dictation.cleanerName = result.usedFallback ? (fallback?.name ?? cleaner.name) : cleaner.name
+        if result.cleanedByRules {
+            dictation.cleanerName = RuleCleanup.name
+        } else if result.status == .uncleaned, cleaner == nil {
+            dictation.cleanerName = nil
+        } else {
+            dictation.cleanerName = result.usedFallback ? (fallback?.name ?? cleaner?.name) : cleaner?.name
+        }
         dictation.cleanupSeconds = now().timeIntervalSince(start)
         return dictation
     }

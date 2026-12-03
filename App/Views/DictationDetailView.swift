@@ -140,7 +140,9 @@ struct DictationDetailView: View {
 
     private func facts(_ dictation: Dictation) -> String {
         var lines: [String] = []
-        if let name = dictation.cleanerName {
+        if dictation.cleanerName == RuleCleanup.name {
+            lines.append("Tidied without a model: repeats and slips removed")
+        } else if let name = dictation.cleanerName {
             let who = name.hasPrefix("mlx:") ? "Qwen3.5 2B" : (name == "apple" ? "Apple's model" : name)
             var line = "Tidied by \(who) on this iPhone"
             if let seconds = dictation.cleanupSeconds {

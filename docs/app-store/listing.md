@@ -57,7 +57,7 @@ DICTATE FROM THE KEYBOARD
 A full keyboard with a microphone above the keys. Speak, tap the check mark, and the clean text is typed where your cursor is. If the cleanup changed something you wanted, one tap puts back your exact words.
 
 YOUR WORDS, KEPT
-A checker compares every cleanup with what you said. If the model added words you didn't say or dropped too much of what you did, Dictate types your exact words instead.
+A checker compares every cleanup with what you said. If the model added words you didn't say or dropped too much of what you did, Dictate throws its answer away and types your own words, with only stutters removed.
 
 PERSONAL DICTIONARY
 Add the names the transcriber gets wrong, with what it hears instead, and Dictate fixes them every time.

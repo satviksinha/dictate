@@ -9,11 +9,14 @@ public struct CleanupResult: Sendable, Equatable {
     public var usedFallback: Bool
     /// What the model returned for each chunk the guard rejected.
     public var rejectedOutputs: [String]
+    /// True when no model output was used and the rule-based cleanup changed the text.
+    public var cleanedByRules: Bool
 
     public init(
         text: String, status: Dictation.CleanupStatus, rejections: [GuardVerdict.Reason], usedFallback: Bool = false,
-        rejectedOutputs: [String] = []
+        rejectedOutputs: [String] = [], cleanedByRules: Bool = false
     ) {
+        self.cleanedByRules = cleanedByRules
         self.rejectedOutputs = rejectedOutputs
         self.text = text
         self.status = status
@@ -23,22 +26,27 @@ public struct CleanupResult: Sendable, Equatable {
 }
 
 /// Runs a cleaner over a transcript chunk by chunk. Any chunk that fails, times out or is
-/// rejected by the guard keeps its raw text, so the result is never worse than the transcript.
+/// rejected by the guard gets the rule-based cleanup instead, which only removes stutters and
+/// the like, so the result is never worse than the transcript.
 public struct CleanupPipeline: Sendable {
     /// Transcripts up to this many words are cleaned in one go.
     public static let singleChunkWordLimit = 150
 
-    private let cleaner: any Cleaner
+    private let cleaner: (any Cleaner)?
     private let fallback: (any Cleaner)?
     private let chunkTimeout: Duration
     private let guardLevel: CleanupGuard.Level
+    private let rules: Bool
 
     /// `fallback` is tried for a chunk when `cleaner` fails or times out. It is not tried when
     /// the guard rejects the output: a model that changed the message does not get a second vote.
+    /// With no `cleaner` at all, the rules do the whole job. `rules: false` leaves a chunk with
+    /// no accepted output exactly as heard, for measuring a model by itself.
     public init(
-        cleaner: any Cleaner, fallback: (any Cleaner)? = nil, chunkTimeout: Duration = .seconds(20),
-        guardLevel: CleanupGuard.Level = .standard
+        cleaner: (any Cleaner)?, fallback: (any Cleaner)? = nil, chunkTimeout: Duration = .seconds(20),
+        guardLevel: CleanupGuard.Level = .standard, rules: Bool = true
     ) {
+        self.rules = rules
         self.guardLevel = guardLevel
         self.cleaner = cleaner
         self.fallback = fallback
@@ -52,6 +60,13 @@ public struct CleanupPipeline: Sendable {
 
         var finished: [String] = []
         var accepted = 0
+        var ruled = 0
+        // A chunk no model tidied: the rules take out what is safely removable.
+        func heard(_ chunk: String) -> String {
+            let tidied = rules ? RuleCleanup.clean(chunk) : chunk
+            if tidied != chunk { ruled += 1 }
+            return tidied
+        }
         var rejections: [GuardVerdict.Reason] = []
         var usedFallback = false
         var rejectedOutputs: [String] = []
@@ -61,8 +76,9 @@ public struct CleanupPipeline: Sendable {
             let report: @Sendable (String) -> Void = { partial in
                 onPartial((prefix + [partial]).joined(separator: "\n\n"))
             }
-            var output = try? await cleanWithTimeout(cleaner, chunk, onPartial: report)
-            if output == nil, let fallback {
+            var output: String?
+            if let cleaner { output = try? await cleanWithTimeout(cleaner, chunk, onPartial: report) }
+            if output == nil, cleaner != nil, let fallback {
                 output = try? await cleanWithTimeout(fallback, chunk, onPartial: report)
                 if output != nil { usedFallback = true }
             }
@@ -74,21 +90,22 @@ public struct CleanupPipeline: Sendable {
                     finished.append(cleaned)
                     accepted += 1
                 case .reject(let reason):
-                    finished.append(chunk)
+                    finished.append(heard(chunk))
                     rejections.append(reason)
                     rejectedOutputs.append(cleaned)
                 }
             } else {
-                finished.append(chunk)
+                finished.append(heard(chunk))
             }
             onPartial(finished.joined(separator: "\n\n"))
         }
 
+        let tidied = accepted + ruled
         let status: Dictation.CleanupStatus =
-            accepted == chunks.count ? .cleaned : (accepted == 0 ? .uncleaned : .partlyCleaned)
+            tidied == chunks.count ? .cleaned : (tidied == 0 ? .uncleaned : .partlyCleaned)
         return CleanupResult(
             text: finished.joined(separator: "\n\n"), status: status, rejections: rejections,
-            usedFallback: usedFallback, rejectedOutputs: rejectedOutputs)
+            usedFallback: usedFallback, rejectedOutputs: rejectedOutputs, cleanedByRules: accepted == 0 && ruled > 0)
     }
 
     /// Returns when the cleaner finishes or the timeout passes, whichever is first. A cleaner that
