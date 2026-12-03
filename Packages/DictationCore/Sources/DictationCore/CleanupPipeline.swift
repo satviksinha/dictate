@@ -27,7 +27,8 @@ public struct CleanupResult: Sendable, Equatable {
 
 /// Runs a cleaner over a transcript chunk by chunk. Any chunk that fails, times out or is
 /// rejected by the guard gets the rule-based cleanup instead, which only removes stutters and
-/// the like, so the result is never worse than the transcript.
+/// the like, so the result is never worse than the transcript. Every chunk then gets
+/// `SpokenLayout`, whoever tidied it.
 public struct CleanupPipeline: Sendable {
     /// Transcripts up to this many words are cleaned in one go.
     public static let singleChunkWordLimit = 150
@@ -41,7 +42,8 @@ public struct CleanupPipeline: Sendable {
     /// `fallback` is tried for a chunk when `cleaner` fails or times out. It is not tried when
     /// the guard rejects the output: a model that changed the message does not get a second vote.
     /// With no `cleaner` at all, the rules do the whole job. `rules: false` leaves a chunk with
-    /// no accepted output exactly as heard, for measuring a model by itself.
+    /// no accepted output exactly as heard and an accepted one exactly as the model wrote it,
+    /// for measuring a model by itself.
     public init(
         cleaner: (any Cleaner)?, fallback: (any Cleaner)? = nil, chunkTimeout: Duration = .seconds(20),
         guardLevel: CleanupGuard.Level = .standard, rules: Bool = true
@@ -63,7 +65,7 @@ public struct CleanupPipeline: Sendable {
         var ruled = 0
         // A chunk no model tidied: the rules take out what is safely removable.
         func heard(_ chunk: String) -> String {
-            let tidied = rules ? RuleCleanup.clean(chunk) : chunk
+            let tidied = rules ? SpokenLayout.apply(RuleCleanup.clean(chunk)) : chunk
             if tidied != chunk { ruled += 1 }
             return tidied
         }
@@ -87,7 +89,9 @@ public struct CleanupPipeline: Sendable {
             if let cleaned {
                 switch CleanupGuard.check(raw: chunk, cleaned: cleaned, level: guardLevel) {
                 case .accept:
-                    finished.append(cleaned)
+                    // Menu paths and web addresses are laid out by rule, so they do not depend
+                    // on which model answered.
+                    finished.append(rules ? SpokenLayout.apply(cleaned) : cleaned)
                     accepted += 1
                 case .reject(let reason):
                     finished.append(heard(chunk))

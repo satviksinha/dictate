@@ -98,6 +98,36 @@ import Testing
         #expect(!result.cleanedByRules)
     }
 
+    @Test func aMenuPathTheModelLeftAsASentenceIsLaidOut() async {
+        // What the phone's model returned for this sentence: the words untouched.
+        let cleaner = FakeCleaner { raw, _ in raw }
+        let result = await CleanupPipeline(cleaner: cleaner, guardLevel: .strict)
+            .run("Go to settings, then general, then keyboard, and turn on dictate.") { _ in }
+        #expect(result.text == "Go to Settings > General > Keyboard and turn on dictate.")
+        #expect(result.status == .cleaned)
+        #expect(!result.cleanedByRules)
+    }
+
+    @Test func aSpaceTheModelLeftInAnAddressIsClosed() async {
+        let cleaner = FakeCleaner { _, _ in "The form is at example.com/sign up." }
+        let result = await CleanupPipeline(cleaner: cleaner).run("the form is at example.com slash sign up") { _ in }
+        #expect(result.text == "The form is at example.com/signup.")
+    }
+
+    @Test func layoutIsDoneWithoutAModelToo() async {
+        let result = await CleanupPipeline(cleaner: nil).run("It's under settings and then notifications.") { _ in }
+        #expect(result.text == "It's under Settings > Notifications.")
+        #expect(result.status == .cleaned)
+        #expect(result.cleanedByRules)
+    }
+
+    @Test func layoutIsLeftOutWithTheRules() async {
+        let cleaner = FakeCleaner { raw, _ in raw }
+        let result = await CleanupPipeline(cleaner: cleaner, rules: false)
+            .run("It's under settings and then notifications.") { _ in }
+        #expect(result.text == "It's under settings and then notifications.")
+    }
+
     @Test func rulesCanBeLeftOutToMeasureAModelAlone() async {
         let cleaner = FakeCleaner { _, _ in throw CleanerError.unavailable }
         let result = await CleanupPipeline(cleaner: cleaner, rules: false).run("the the plan works") { _ in }
