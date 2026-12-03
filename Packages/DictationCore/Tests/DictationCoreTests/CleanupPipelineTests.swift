@@ -57,9 +57,51 @@ import Testing
 
     @Test func rejectedOutputIsKeptForInspection() async {
         let cleaner = FakeCleaner { _, _ in "Here is a poem about the sea and the sky and the stars above us all tonight." }
-        let result = await CleanupPipeline(cleaner: cleaner).run("um hello there") { _ in }
+        let result = await CleanupPipeline(cleaner: cleaner).run("well hello there") { _ in }
         #expect(result.status == .uncleaned)
         #expect(result.rejectedOutputs == ["Here is a poem about the sea and the sky and the stars above us all tonight."])
+    }
+
+    @Test func rejectedOutputFallsBackToTheRules() async {
+        let cleaner = FakeCleaner { _, _ in "Here is a poem about the sea and the sky and the stars above us all tonight." }
+        let result = await CleanupPipeline(cleaner: cleaner).run("Um, I I think the the plan works.") { _ in }
+        #expect(result.text == "I think the plan works.")
+        #expect(result.status == .cleaned)
+        #expect(result.cleanedByRules)
+        #expect(result.rejections.count == 1)
+    }
+
+    @Test func failedModelFallsBackToTheRules() async {
+        let cleaner = FakeCleaner { _, _ in throw CleanerError.unavailable }
+        let result = await CleanupPipeline(cleaner: cleaner).run("can you can you send it") { _ in }
+        #expect(result.text == "can you send it")
+        #expect(result.cleanedByRules)
+    }
+
+    @Test func rulesWithNothingToFixLeaveTheTranscriptUncleaned() async {
+        let cleaner = FakeCleaner { _, _ in throw CleanerError.unavailable }
+        let result = await CleanupPipeline(cleaner: cleaner).run("Hello there.") { _ in }
+        #expect(result == CleanupResult(text: "Hello there.", status: .uncleaned, rejections: []))
+        #expect(!result.cleanedByRules)
+    }
+
+    @Test func noModelAtAllRunsTheRules() async {
+        let result = await CleanupPipeline(cleaner: nil).run("the the plan works") { _ in }
+        #expect(result.text == "the plan works")
+        #expect(result.status == .cleaned)
+        #expect(result.cleanedByRules)
+    }
+
+    @Test func acceptedModelOutputIsNotMarkedAsRules() async {
+        let cleaner = FakeCleaner { _, _ in "Hello there." }
+        let result = await CleanupPipeline(cleaner: cleaner).run("um hello there") { _ in }
+        #expect(!result.cleanedByRules)
+    }
+
+    @Test func rulesCanBeLeftOutToMeasureAModelAlone() async {
+        let cleaner = FakeCleaner { _, _ in throw CleanerError.unavailable }
+        let result = await CleanupPipeline(cleaner: cleaner, rules: false).run("the the plan works") { _ in }
+        #expect(result == CleanupResult(text: "the the plan works", status: .uncleaned, rejections: []))
     }
 
     @Test func cleansShortText() async {
@@ -77,14 +119,14 @@ import Testing
 
     @Test func guardRejectionFallsBackToRaw() async {
         let cleaner = FakeCleaner { _, _ in "" }
-        let result = await CleanupPipeline(cleaner: cleaner).run("um hello there") { _ in }
-        #expect(result == CleanupResult(text: "um hello there", status: .uncleaned, rejections: [.empty], rejectedOutputs: [""]))
+        let result = await CleanupPipeline(cleaner: cleaner).run("well hello there") { _ in }
+        #expect(result == CleanupResult(text: "well hello there", status: .uncleaned, rejections: [.empty], rejectedOutputs: [""]))
     }
 
     @Test func throwingCleanerFallsBackToRaw() async {
         let cleaner = FakeCleaner { _, _ in throw FakeFailure() }
-        let result = await CleanupPipeline(cleaner: cleaner).run("um hello there") { _ in }
-        #expect(result.text == "um hello there")
+        let result = await CleanupPipeline(cleaner: cleaner).run("well hello there") { _ in }
+        #expect(result.text == "well hello there")
         #expect(result.status == .uncleaned)
     }
 
@@ -96,8 +138,8 @@ import Testing
         let clock = ContinuousClock()
         let started = clock.now
         let result = await CleanupPipeline(cleaner: cleaner, chunkTimeout: .milliseconds(50))
-            .run("um hello there") { _ in }
-        #expect(result.text == "um hello there")
+            .run("well hello there") { _ in }
+        #expect(result.text == "well hello there")
         #expect(result.status == .uncleaned)
         #expect(clock.now - started < .seconds(2))
     }
@@ -113,8 +155,8 @@ import Testing
         let clock = ContinuousClock()
         let started = clock.now
         let result = await CleanupPipeline(cleaner: cleaner, chunkTimeout: .milliseconds(50))
-            .run("um hello there") { _ in }
-        #expect(result.text == "um hello there")
+            .run("well hello there") { _ in }
+        #expect(result.text == "well hello there")
         #expect(clock.now - started < .seconds(1))
     }
 
@@ -130,7 +172,7 @@ import Testing
     @Test func guardRejectionDoesNotTryTheFallback() async {
         let first = FakeCleaner { _, _ in "" }
         let second = FakeCleaner { _, _ in "Hello there." }
-        let result = await CleanupPipeline(cleaner: first, fallback: second).run("um hello there") { _ in }
+        let result = await CleanupPipeline(cleaner: first, fallback: second).run("well hello there") { _ in }
         #expect(result.status == .uncleaned)
         #expect(second.inputs.isEmpty)
         #expect(!result.usedFallback)

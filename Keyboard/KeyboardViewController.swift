@@ -385,14 +385,14 @@ final class KeyboardViewController: UIInputViewController {
         mode = .cleaning
         cleaning = Task { @MainActor in
             let started = Date.now
-            var result = CleanupResult(text: raw, status: .uncleaned, rejections: [])
-            if AppleCleaner.isAvailable {
-                result = await CleanupPipeline(cleaner: AppleCleaner(), chunkTimeout: .seconds(8), guardLevel: .strict).run(raw) {
-                    [weak self] partial in
-                    Task { @MainActor in
-                        guard let self, self.mode == .cleaning else { return }
-                        self.preview.text = partial
-                    }
+            // Without Apple's model (an iPhone 15 or older), and whenever its answer is rejected or
+            // late, the rules still take out stutters and the like.
+            let model: (any Cleaner)? = AppleCleaner.isAvailable ? AppleCleaner() : nil
+            let result = await CleanupPipeline(cleaner: model, chunkTimeout: .seconds(8), guardLevel: .strict).run(raw) {
+                [weak self] partial in
+                Task { @MainActor in
+                    guard let self, self.mode == .cleaning else { return }
+                    self.preview.text = partial
                 }
             }
             MemoryLog.note("cleaned status=\(result.status.rawValue)")
@@ -401,7 +401,7 @@ final class KeyboardViewController: UIInputViewController {
             let typed = type(result.text)
             swappable = result.text == raw ? nil : (typed, raw)
             let outcome = LinkResult(
-                dictationID: id, run: result, cleanerName: AppleCleaner.isAvailable ? "apple" : nil,
+                dictationID: id, run: result, cleanerName: result.cleanedByRules ? RuleCleanup.name : model?.name,
                 seconds: Date.now.timeIntervalSince(started))
             if let recordedHereAt {
                 save(raw: raw, id: id, startedAt: recordedHereAt, result: outcome)

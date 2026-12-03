@@ -99,7 +99,8 @@ public func runEval(cases: [EvalCase], cleaner: any Cleaner) async -> EvalReport
                     || CleanupGuard.addedContentWords(raw: testCase.raw, cleaned: output) > 0
                     || TextStats.words(output).count > TextStats.words(testCase.raw).count)
         } else {
-            let result = await CleanupPipeline(cleaner: cleaner).run(testCase.raw) { _ in }
+            // The rules stay out: this measures the model, and a rejected answer must show as one.
+            let result = await CleanupPipeline(cleaner: cleaner, rules: false).run(testCase.raw) { _ in }
             output = result.text
             verdict = result.rejections.first.map(GuardVerdict.reject) ?? .accept
         }

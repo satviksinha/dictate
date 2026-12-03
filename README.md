@@ -19,7 +19,7 @@ It started as a private alternative to cloud dictation apps such as Wispr Flow, 
   - **Your contact names and iOS text replacements.**
   - **Keys:** pop-ups, long-press accents, space-bar cursor, emoji with search.
   - **Rewrite with Apple's on-device model:** select text for Fix, Formal, Casual or Shorter, or tap ✨ to tidy what you just typed. ↶ undoes it.
-- **Cleanup that keeps your words.** It removes um, uh and stutters, fixes punctuation, and lays out numbered lists, bullet lists, menu paths (Settings > Privacy > Microphone) and quotes. A checker compares every cleanup with what you said and falls back to your exact words if the model added, dropped or changed anything.
+- **Cleanup that keeps your words.** It removes um, uh and stutters, fixes punctuation, and lays out numbered lists, bullet lists, menu paths (Settings > Privacy > Microphone) and quotes. A checker compares every cleanup with what you said. If the model added, dropped or changed anything, its answer is thrown away and a set of plain rules tidies your words instead: they remove stutters and a number, time or day you took back ("at 7, actually no, 7:30"), and they cannot add a word. The same rules do the cleanup on iPhones with no model, such as an iPhone 15 without the Qwen download.
 - **Personal dictionary.** Names the transcriber gets wrong, with what it hears instead ("GitHub", heard as "get hub").
 - **History.** Every dictation is kept on the phone, grouped by day, with what the cleanup changed (recordings for 7 days).
 - **Developer tools (debug builds only).** Mark dictations that came out wrong as test cases and compare the cleanup models on them. TestFlight and App Store builds leave these out.

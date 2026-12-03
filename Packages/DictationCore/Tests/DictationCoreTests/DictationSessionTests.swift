@@ -191,7 +191,7 @@ import Testing
         let session = makeSession(cleaner: cleaner)
         session.onFinished = { outputs.add($0.bestText) }
         await session.start()
-        transcriber.finalTextOnStop = "um hello there"
+        transcriber.finalTextOnStop = "well hello there"
         await session.stop()
         guard case .done(let first) = session.state else {
             Issue.record("expected done")
@@ -201,7 +201,7 @@ import Testing
         let retried = await session.retry(first)
         #expect(session.state == .done(retried))
         #expect(retried.cleanedText == "Hello there.")
-        #expect(outputs.values == ["um hello there", "Hello there."])
+        #expect(outputs.values == ["well hello there", "Hello there."])
     }
 
     @Test func retryWhileRecordingDoesNothing() async {
@@ -218,7 +218,7 @@ import Testing
     @Test func noCleanerSavesUncleaned() async {
         let session = makeSession(cleaner: nil)
         await session.start()
-        transcriber.finalTextOnStop = "um hello there"
+        transcriber.finalTextOnStop = "well hello there"
         await session.stop()
         guard case .done(let dictation) = session.state else {
             Issue.record("expected done, got \(session.state)")
@@ -226,14 +226,56 @@ import Testing
         }
         #expect(dictation.cleanupStatus == .uncleaned)
         #expect(dictation.cleanedText == nil)
-        #expect(dictation.bestText == "um hello there")
+        #expect(dictation.bestText == "well hello there")
         #expect(finished.values.count == 1)
+    }
+
+    @Test func withNoModelTheRulesTidyAndAreNamed() async {
+        let session = makeSession(cleaner: nil)
+        await session.start()
+        transcriber.finalTextOnStop = "Um, I I think the the plan works."
+        await session.stop()
+        guard case .done(let dictation) = session.state else {
+            Issue.record("expected done, got \(session.state)")
+            return
+        }
+        #expect(dictation.cleanedText == "I think the plan works.")
+        #expect(dictation.cleanupStatus == .cleaned)
+        #expect(dictation.cleanerName == "rules")
+    }
+
+    @Test func withNoModelAndNothingToFixTheTranscriptStandsUncleaned() async {
+        let session = makeSession(cleaner: nil)
+        await session.start()
+        transcriber.finalTextOnStop = "Hello there."
+        await session.stop()
+        guard case .done(let dictation) = session.state else {
+            Issue.record("expected done, got \(session.state)")
+            return
+        }
+        #expect(dictation.cleanedText == nil)
+        #expect(dictation.cleanupStatus == .uncleaned)
+        #expect(dictation.cleanerName == nil)
+    }
+
+    @Test func rejectedCleanupTidiedByTheRulesIsNamedForThem() async {
+        let session = makeSession(cleaner: loggingCleaner(""))
+        await session.start()
+        transcriber.finalTextOnStop = "the the plan works"
+        await session.stop()
+        guard case .done(let dictation) = session.state else {
+            Issue.record("expected done, got \(session.state)")
+            return
+        }
+        #expect(dictation.cleanedText == "the plan works")
+        #expect(dictation.cleanerName == "rules")
+        #expect(dictation.rejectionReason == .empty)
     }
 
     @Test func rejectedCleanupSavesUncleaned() async {
         let session = makeSession(cleaner: loggingCleaner(""))
         await session.start()
-        transcriber.finalTextOnStop = "um hello there"
+        transcriber.finalTextOnStop = "well hello there"
         await session.stop()
         guard case .done(let dictation) = session.state else {
             Issue.record("expected done, got \(session.state)")

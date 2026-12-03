@@ -1,5 +1,5 @@
 // Runs the app's cleanup (prompt, guard and all) with Apple's built-in model over raw transcripts.
-// Usage: [PROMPT=message] [GUARD=strict] apple-clean <pairs.jsonl> <out.jsonl> [max-words]
+// Usage: [PROMPT=message] [GUARD=strict] [RULES=1] apple-clean <pairs.jsonl> <out.jsonl> [max-words]
 // Each input line needs "id", "asr" (raw transcript) and "formatted" or "wispr" (reference).
 
 import DictationCore
@@ -57,7 +57,8 @@ struct Replay: Cleaner {
         return answer
     }
 }
-let cleaner: any Cleaner = try env["REPLAY"].map { try Replay(path: $0) } ?? AppleModel()
+// RULES=1 runs the rule-based cleanup, which needs no model.
+let cleaner: any Cleaner = env["RULES"] != nil ? RuleCleaner() : try env["REPLAY"].map { try Replay(path: $0) } ?? AppleModel()
 
 // Formatting cases: apple-clean cases <file.jsonl>...
 // Each line has "raw" and one expectation: "numbered": n, "bullets": n, "contains": text, or "plain": true.
@@ -93,7 +94,7 @@ guard args.count >= 3 else {
     print("usage: apple-clean <pairs.jsonl> <out.jsonl> [max-words]")
     exit(2)
 }
-guard env["REPLAY"] != nil || SystemLanguageModel.default.isAvailable else {
+guard env["REPLAY"] != nil || env["RULES"] != nil || SystemLanguageModel.default.isAvailable else {
     print("Apple's model is not available on this Mac: \(SystemLanguageModel.default.availability)")
     exit(1)
 }

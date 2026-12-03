@@ -13,7 +13,7 @@ public struct Dictation: Codable, Identifiable, Sendable, Equatable {
     /// nil while cleanup is pending, or when no cleanup was accepted.
     public var cleanedText: String?
     public var cleanupStatus: CleanupStatus
-    /// "mlx:<model id>" or "apple".
+    /// "mlx:<model id>", "apple" or "rules".
     public var cleanerName: String?
     /// Stop to full cleaned text.
     public var cleanupSeconds: Double?
