@@ -12,7 +12,7 @@ Character limits are App Store Connect's.
 
 ## Subtitle (30)
 
-Speak messy, send it clean (26)
+Say it. Get it in writing. (26)
 
 ## Category
 

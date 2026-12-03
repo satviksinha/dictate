@@ -9,10 +9,10 @@ struct HomeView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 header
-                Text("Say it messy.\n")
+                Text("Say it out loud.\n")
                     .font(Theme.display(34))
                     .foregroundStyle(Theme.text)
-                    + Text("Send it clean.")
+                    + Text("Get it in writing.")
                     .font(Theme.display(34).italic())
                     .foregroundStyle(Theme.accentText)
                 SetupCard(model: model).padding(.top, 18)
