@@ -65,7 +65,7 @@ Add the names the transcriber gets wrong, with what it hears instead, and Dictat
 OPEN SOURCE
 The code is on GitHub: github.com/satviksinha/dictate
 
-Requirements: iOS 26. English only for now. The keyboard's cleanup uses Apple Intelligence. The optional Qwen3.5 2B model for the app is a one-time 1.7 GB download.
+Requirements: iOS 26 on an iPhone 12 or newer. English only for now. On iPhones with Apple Intelligence, Apple's model does the cleanup. On other iPhones, plain rules remove ums, repeats and slips. The optional Qwen3.5 2B model for the app is a one-time 1.7 GB download.
 
 ## Keywords (100)
 

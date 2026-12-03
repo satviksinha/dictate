@@ -20,7 +20,9 @@ Why the keyboard works this way:
 - The keyboard records with a WKWebView that it owns: the page calls getUserMedia, and the audio goes to Apple's SpeechAnalyzer inside the keyboard. The user grants the microphone in the Dictate app first. The orange microphone indicator shows while it records. No audio is saved or sent anywhere.
 - The keyboard asks for Full Access for the microphone and for the App Group folder it shares with the app (the personal dictionary and the text of keyboard dictations). Typing with the keyboard works without Full Access.
 - Fallback: only if recording inside the keyboard fails, the app records for the keyboard. It then keeps an audio session open in the background for up to an hour, with the orange indicator showing, and a Listening button on the app's home screen turns it off.
-- The keyboard cleans text with Apple's Foundation Models framework, which works inside an extension.
+- The keyboard cleans text with Apple's Foundation Models framework, which works inside an extension. On an iPhone without Apple Intelligence it uses plain rules instead, which only remove filler sounds, repeats and a number or day the speaker took back.
+
+Devices: transcription uses Apple's SpeechTranscriber, which iPhone 11 and iPhone SE (2nd generation) do not support. On those phones the app says so when a dictation is started.
 
 Network use: only the optional model download from huggingface.co, started by the user in Settings, and the speech model iOS downloads itself.
 

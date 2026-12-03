@@ -82,8 +82,10 @@ final class MLXCleaner: Cleaner, @unchecked Sendable {
         private static func generate(
             _ raw: String, with container: ModelContainer, onPartial: @escaping @Sendable (String) -> Void
         ) async throws -> String {
+            // On a 4 GB iPhone the prompt is read in smaller steps, which lowers peak memory.
+            let step = ModelMemory.prefillStep(physicalMemory: ProcessInfo.processInfo.physicalMemory)
             let parameters = GenerateParameters(
-                maxTokens: TokenBudget.maxOutputTokens(for: raw), temperature: 0)
+                maxTokens: TokenBudget.maxOutputTokens(for: raw), temperature: 0, prefill: .init(stepSize: step))
             // Thinking models (Qwen3 and later) must answer directly: a tidy-up has nothing to reason about.
             let session = ChatSession(
                 container, instructions: CleanupPrompt.formattingInstructions, generateParameters: parameters,

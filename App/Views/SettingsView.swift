@@ -19,16 +19,20 @@ struct SettingsView: View {
             Section {
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Cleanup model").font(Theme.display(20)).foregroundStyle(Theme.text)
-                    Text("Both run on this iPhone. If the one you pick isn't ready, the other is used. The keyboard always uses Apple's.")
-                        .font(.footnote)
-                        .foregroundStyle(Theme.secondary)
+                    Text(
+                        AppleCleaner.isAvailable
+                            ? "Both run on this iPhone. If the one you pick isn't ready, the other is used. The keyboard always uses Apple's."
+                            : "Qwen3.5 2B runs on this iPhone. Without it, plain rules take out ums, repeats and slips."
+                    )
+                    .font(.footnote)
+                    .foregroundStyle(Theme.secondary)
                     HStack(spacing: 8) {
                         modelPill("Qwen3.5 2B", .openModel, preference: $settings.cleanerPreference)
                         modelPill("Apple", .apple, preference: $settings.cleanerPreference)
                     }
                     modelRow
                     if !AppleCleaner.isAvailable {
-                        Text("Apple's model is not available on this device right now.")
+                        Text("Apple's model needs Apple Intelligence, which is off or not supported on this iPhone. The keyboard uses the plain rules instead.")
                             .font(.footnote).foregroundStyle(Theme.secondary)
                     }
                 }

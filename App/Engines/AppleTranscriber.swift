@@ -159,7 +159,7 @@ final class AppleTranscriber: Transcriber, @unchecked Sendable {
 
     func start(writingAudioTo url: URL) async throws -> AsyncThrowingStream<TranscriptEvent, Error> {
         guard await Self.requestMicrophone() else { throw TranscriberError.microphoneDenied }
-        guard SpeechTranscriber.isAvailable else { throw TranscriberError.speechModelUnavailable }
+        guard SpeechTranscriber.isAvailable else { throw TranscriberError.speechUnsupported }
 
         let transcriber = SpeechTranscriber(
             locale: locale, transcriptionOptions: [], reportingOptions: [.volatileResults], attributeOptions: [])
@@ -272,7 +272,7 @@ final class AppleTranscriber: Transcriber, @unchecked Sendable {
     // MARK: File
 
     func transcribe(fileAt url: URL) async throws -> String {
-        guard SpeechTranscriber.isAvailable else { throw TranscriberError.speechModelUnavailable }
+        guard SpeechTranscriber.isAvailable else { throw TranscriberError.speechUnsupported }
         let transcriber = SpeechTranscriber(locale: locale, preset: .transcription)
         try await Self.installAssets(for: [transcriber])
         let file = try AVAudioFile(forReading: url)
