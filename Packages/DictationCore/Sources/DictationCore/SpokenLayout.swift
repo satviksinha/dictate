@@ -56,20 +56,35 @@ public enum SpokenLayout {
     // MARK: Menu paths
 
     /// What comes straight before a path: "go to Settings", "under Settings", "open the File menu".
-    private static let leads: [[String]] = [
-        ["go", "to"], ["going", "to"], ["head", "to"], ["navigate", "to"], ["open"], ["in"], ["into"], ["inside"],
-        ["under"], ["tap"], ["click"], ["select"], ["choose"], ["from"],
+    /// How much each one says about what follows differs, so each sets how sure the rest must be.
+    private enum Lead {
+        /// "go to": what follows is a place, so any menu word can start a path.
+        case goingThere
+        /// "open", "tap": what follows can be a thing to act on ("open the file, then edit").
+        case acting
+        /// "in", "under": everyday words ("in general, then"), so only a sure start counts.
+        case place
+    }
+    private static let leads: [(words: [String], kind: Lead)] = [
+        (["go", "to"], .goingThere), (["going", "to"], .goingThere), (["head", "to"], .goingThere),
+        (["navigate", "to"], .goingThere), (["open"], .acting), (["tap"], .acting), (["click"], .acting),
+        (["select"], .acting), (["choose"], .acting), (["in"], .place), (["into"], .place), (["inside"], .place),
+        (["under"], .place), (["from"], .place),
     ]
-    /// A path starts at one of these. Without it, "go to work, then the gym" would be a path.
-    private static let roots: Set<String> = [
-        "settings", "preferences", "menu", "account", "profile", "options", "general", "privacy", "file", "edit",
-        "view", "tools", "control", "system", "accessibility", "notifications", "display", "keyboard", "apps",
+    /// A first name with one of these is a menu for sure.
+    private static let sureRoots: Set<String> = ["settings", "preferences", "menu"]
+    /// These name menus too, but are also everyday words. Without any root, "go to work, then
+    /// the gym" would be a path.
+    private static let everydayRoots: Set<String> = [
+        "account", "profile", "options", "general", "privacy", "file", "edit", "view", "tools", "control", "system",
+        "accessibility", "notifications", "display", "keyboard", "apps",
     ]
     /// A name on a menu does not start with or contain these.
     private static let notNames: Set<String> = [
         "the", "a", "an", "my", "your", "i", "we", "you", "he", "she", "it", "they", "this", "that", "tell", "wait",
         "come", "call", "reply", "turn", "tap", "click", "press", "scroll", "go", "send", "text", "check", "see", "do",
-        "let", "me", "us", "him", "her", "them", "is", "are", "was", "be", "back", "then",
+        "let", "me", "us", "him", "her", "them", "is", "are", "was", "be", "back", "then", "try", "again", "restart",
+        "just", "please", "maybe", "look", "ask", "everything", "something", "nothing",
     ]
     /// The sentence carries on at one of these, so the last name ends before it.
     private static let carriesOn: Set<String> = [
@@ -80,11 +95,11 @@ public enum SpokenLayout {
     private static func layOutMenuPaths(_ words: inout [Word]) {
         var index = 0
         while index < words.count {
-            if let lead = leads.first(where: { matches($0, at: index, in: words) }),
-                let path = path(startingAt: index + lead.count, in: words)
+            if let lead = leads.first(where: { matches($0.words, at: index, in: words) }),
+                let path = path(startingAt: index + lead.words.count, after: lead.kind, in: words)
             {
-                words.replaceSubrange(index + lead.count..<path.end, with: path.words)
-                index += lead.count + path.words.count
+                words.replaceSubrange(index + lead.words.count..<path.end, with: path.words)
+                index += lead.words.count + path.words.count
             } else {
                 index += 1
             }
@@ -97,7 +112,7 @@ public enum SpokenLayout {
     }
 
     /// The names of a path that starts at `start`, written with arrows, and where it ends.
-    private static func path(startingAt start: Int, in words: [Word]) -> (words: [Word], end: Int)? {
+    private static func path(startingAt start: Int, after lead: Lead, in words: [Word]) -> (words: [Word], end: Int)? {
         var names: [[Word]] = []
         var cursor = start
         var ended = false
@@ -109,7 +124,10 @@ public enum SpokenLayout {
                 let word = words[cursor]
                 let lower = word.core.lowercased()
                 if lower == "then" || (lower == "and" && cursor + 1 < words.count && words[cursor + 1].core.lowercased() == "then") {
-                    guard word.trailing.isEmpty || lower == "then" else { return nil }
+                    // "settings, then general" has nothing after "then". "In general, then, prices
+                    // rise" does: that "then" is an aside.
+                    let then = lower == "then" ? word : words[cursor + 1]
+                    guard then.trailing.isEmpty, word.trailing.isEmpty || lower == "then" else { return nil }
                     cursor += lower == "then" ? 1 : 2
                     foundThen = true
                     break
@@ -129,7 +147,15 @@ public enum SpokenLayout {
             names.append(name)
             if foundThen, cursor >= words.count { return nil }
         }
-        guard names.count >= 2, names[0].contains(where: { roots.contains($0.core.lowercased()) }) else { return nil }
+        guard names.count >= 2 else { return nil }
+        let sure = names[0].contains { sureRoots.contains($0.core.lowercased()) }
+        let everyday = names[0].contains { everydayRoots.contains($0.core.lowercased()) }
+        switch lead {
+        case .goingThere: guard sure || everyday else { return nil }
+        // Three names in a row are not one thing done after another.
+        case .acting: guard sure || (everyday && names.count >= 3) else { return nil }
+        case .place: guard sure else { return nil }
+        }
 
         var written: [Word] = []
         for (position, name) in names.enumerated() {
@@ -162,7 +188,8 @@ public enum SpokenLayout {
         if first, cores.first == "the" { cores.removeFirst() }
         guard (1...longestName).contains(cores.count) else { return false }
         return cores.allSatisfy { core in
-            !notNames.contains(core) && core.range(of: #"^[a-z0-9&'’-]+$"#, options: .regularExpression) != nil
+            // No apostrophe: "we'll" and "it's" start a clause, not a name.
+            !notNames.contains(core) && core.range(of: #"^[a-z0-9&-]+$"#, options: .regularExpression) != nil
         }
             // Punctuation inside a name means it is not one name.
             && name.dropLast().allSatisfy { $0.trailing.isEmpty }

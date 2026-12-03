@@ -46,6 +46,24 @@ import Testing
         }
     }
 
+    @Test func anOrdinarySentenceWithAMenuWordIsNotAPath() {
+        for kept in [
+            // "then" as an aside, and "general" as an ordinary word.
+            "In general, then, prices rise.", "In general then prices rise.",
+            // One thing done after another to something that happens to be called a file.
+            "Open the file, then edit.", "From the file then copy everything.",
+            // What follows "then" is something to do, not a name on a menu.
+            "Go to settings, then try again.", "Go to settings, then we'll see.",
+            "Open settings, then restart.",
+        ] {
+            #expect(SpokenLayout.apply(kept) == kept)
+        }
+    }
+
+    @Test func aLongerPathCanStartAtAnEverydayMenuWord() {
+        #expect(SpokenLayout.apply("Click view, then zoom, then actual size.") == "Click View > Zoom > Actual Size.")
+    }
+
     // MARK: Web addresses
 
     @Test func aSpokenSlashJoinsTheAddress() {
