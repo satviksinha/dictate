@@ -40,13 +40,13 @@ https://github.com/satviksinha/dictate/issues
 
 ## Promotional text (170)
 
-Dictation that tidies up your ums and stutters before it types. It runs on your iPhone, so what you say never leaves it.
+Say it out loud. Get it in writing. Dictate turns what you say into a message that reads as if you typed it, on your iPhone. What you say never leaves it. English only.
 
 ## Description (4000)
 
-Talk the way you talk. Dictate types what you meant.
+Say it out loud. Get it in writing.
 
-Dictate turns your voice into a clean message. It removes the ums, the stutters and the repeated words, fixes the punctuation, and lays out lists when you speak one. Then it types the result into WhatsApp, Telegram, Messages or any other app.
+Dictate turns what you say into a message that reads as if you typed it. It takes out the stutters and repeated words, keeps the number you corrected yourself to, fixes the punctuation, and lays out lists, menu paths and web addresses when you speak them. Then it types the result into WhatsApp, Telegram, Messages or any other app.
 
 Everything runs on your iPhone. Apple's on-device speech model transcribes you, and a small language model on the phone cleans up the text. There's no account and no server, and nothing you say leaves the phone.
 
@@ -65,7 +65,7 @@ Add the names the transcriber gets wrong, with what it hears instead, and Dictat
 OPEN SOURCE
 The code is on GitHub: github.com/satviksinha/dictate
 
-Requirements: iOS 26 on an iPhone 12 or newer. English only for now. On iPhones with Apple Intelligence, Apple's model does the cleanup. On other iPhones, plain rules remove ums, repeats and slips. The optional Qwen3.5 2B model for the app is a one-time 1.7 GB download.
+Requirements: iOS 26 on an iPhone 12 or newer. US English only for now. On iPhones with Apple Intelligence, Apple's model does the cleanup. On other iPhones, plain rules remove ums, repeats and slips. The optional Qwen3.5 2B model for the app is a one-time 1.7 GB download.
 
 ## Keywords (100)
 
@@ -73,10 +73,15 @@ dictation,voice typing,speech to text,keyboard,transcribe,private,offline,on-dev
 
 ## Screenshots
 
-6.9-inch iPhone (1320 x 2868) is required. Take them on the iPhone 17 Pro Max simulator, or scale from the iPhone 17. Suggested set:
+6.9-inch iPhone (1320 x 2868) is required. The five in `screenshots/` are that size, taken from the Release build on the iPhone 18 Pro Max simulator with made-up dictations.
 
-1. The app mid-dictation, with live text.
-2. The clean result next to the raw words.
-3. The keyboard typing into a chat. Use a test chat, not a real one.
-4. A spoken list laid out as a numbered list.
-5. The personal dictionary.
+1. `01-home.png`: the home screen with a spoken list, a corrected number and a menu path.
+2. `02-typed.png`: what Dictate typed for the corrected number.
+3. `03-said.png`: the same dictation as it was said.
+4. `04-list.png`: a spoken list laid out as a numbered list.
+5. `05-dictionary.png`: the personal dictionary.
+
+Still to take, on a real iPhone because the simulator has no microphone model:
+
+- The app mid-dictation, with live text.
+- The keyboard typing into a chat. Use a test chat, not a real one.

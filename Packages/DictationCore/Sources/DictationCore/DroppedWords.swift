@@ -41,6 +41,15 @@ public enum DroppedWords {
         return zip(words, kept).map { Mark(word: $0, kept: $1) }
     }
 
+    /// The words the cleanup left out, for listing: each without the punctuation around it, so
+    /// "people." and "Sorry," read "people" and "Sorry". Punctuation inside a word stays ("7:30").
+    public static func removed(raw: String, cleaned: String) -> [String] {
+        mark(raw: raw, cleaned: cleaned)
+            .filter { !$0.kept }
+            .map { $0.word.trimmingCharacters(in: .punctuationCharacters) }
+            .filter { !$0.isEmpty }
+    }
+
     private static func normalise(_ word: String) -> String {
         word.lowercased().filter { $0.isLetter || $0.isNumber || $0 == "'" }
     }
