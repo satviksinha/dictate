@@ -73,15 +73,14 @@ dictation,voice typing,speech to text,keyboard,transcribe,private,offline,on-dev
 
 ## Screenshots
 
-6.9-inch iPhone (1320 x 2868) is required. The five in `screenshots/` are that size, taken from the Release build on the iPhone 18 Pro Max simulator with made-up dictations.
+6.9-inch iPhone (1320 x 2868) is required. The seven in `screenshots/` are that size. The first five are from the Release build on the iPhone 18 Pro Max simulator, with made-up dictations.
 
 1. `01-home.png`: the home screen with a spoken list, a corrected number and a menu path.
 2. `02-typed.png`: what Dictate typed for the corrected number.
 3. `03-said.png`: the same dictation as it was said.
 4. `04-list.png`: a spoken list laid out as a numbered list.
 5. `05-dictionary.png`: the personal dictionary.
+6. `06-listening.png`: the app mid-dictation, with live text.
+7. `07-keyboard.png`: the Dictate keyboard listening in Notes, with live text.
 
-Still to take, on a real iPhone because the simulator has no microphone model:
-
-- The app mid-dictation, with live text.
-- The keyboard typing into a chat. Use a test chat, not a real one.
+The last two were taken on an iPhone 17 (1206 x 2622) and scaled up 9% to fit.
