@@ -77,8 +77,6 @@ final class KeyboardViewController: UIInputViewController {
     private let globe = UIButton(type: .system)
     private let undo = UIButton(type: .system)
     private let cancel = UIButton(type: .system)
-    /// Tidies the paragraph before the cursor with Apple's model.
-    private let tidy = UIButton(type: .system)
     /// A rewrite under way, shown in the bar and cancelled if the keyboard goes.
     private var rewriting: Task<Void, Never>?
     /// The last text typed and the transcript it was tidied from, while the two can be swapped.
@@ -585,36 +583,12 @@ final class KeyboardViewController: UIInputViewController {
 
     // MARK: Rewriting
 
-    /// The ✨ button shows when there is a sentence or more before the cursor to tidy.
-    private var canTidy: Bool {
-        guard mode == .idle, rewriting == nil, emojiMode == .off, AppleRewriter.isAvailable else { return false }
-        guard (textDocumentProxy.selectedText ?? "").isEmpty else { return false }
-        let paragraph = Rewrite.paragraph(before: textDocumentProxy.documentContextBeforeInput ?? "")
-        return TextStats.words(paragraph).count >= 3
-    }
-
     private func rewriteSelection(_ selected: String, style: Rewrite.Style) {
         runRewrite(selected, style: style) { [weak self] result in
             guard let self, self.textDocumentProxy.selectedText == selected else { return nil }
             // Typing over a selection replaces it.
             self.textDocumentProxy.insertText(result)
             return (result, selected)
-        }
-    }
-
-    /// Fixes the paragraph that ends at the cursor.
-    private func tidyParagraph() {
-        let paragraph = Rewrite.paragraph(before: textDocumentProxy.documentContextBeforeInput ?? "")
-        // Spaces around the words stay as they are; only the words are rewritten.
-        let body = String(paragraph.drop(while: { $0.isWhitespace }))
-        let words = body.trimmingCharacters(in: .whitespacesAndNewlines)
-        let trailing = String(body.dropFirst(words.count))
-        guard !words.isEmpty else { return }
-        runRewrite(words, style: .fix) { [weak self] result in
-            guard let self, (self.textDocumentProxy.documentContextBeforeInput ?? "").hasSuffix(body) else { return nil }
-            for _ in body { self.textDocumentProxy.deleteBackward() }
-            self.textDocumentProxy.insertText(result + trailing)
-            return (result + trailing, body)
         }
     }
 
@@ -847,7 +821,6 @@ final class KeyboardViewController: UIInputViewController {
         done.isHidden = !busy
         cancel.isHidden = !busy
         undo.isHidden = busy || swappable == nil
-        tidy.isHidden = !canTidy
         done.isEnabled = mode == .recording || mode == .waitingToRecord
         let working = mode == .finishing || mode == .cleaning
         done.configuration?.image = working ? nil : UIImage(systemName: "checkmark")
@@ -966,13 +939,7 @@ final class KeyboardViewController: UIInputViewController {
         message.numberOfLines = 2
         message.adjustsFontSizeToFitWidth = true
 
-        tidy.setImage(
-            UIImage(systemName: "sparkles", withConfiguration: UIImage.SymbolConfiguration(pointSize: 16, weight: .medium)),
-            for: .normal)
-        tidy.tintColor = Self.accent
-        tidy.accessibilityLabel = "Fix what I typed"
-        tidy.addAction(UIAction { [weak self] _ in self?.tidyParagraph() }, for: .touchUpInside)
-        let leading = UIStackView(arrangedSubviews: [globe, undo, tidy, cancel])
+        let leading = UIStackView(arrangedSubviews: [globe, undo, cancel])
         leading.spacing = 4
         let middle = UIView()
         for view in [suggestionRow, message] as [UIView] {

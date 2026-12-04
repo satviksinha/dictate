@@ -33,10 +33,4 @@ import Testing
     @Test func unchangedTextIsRefused() {
         #expect(Rewrite.accept(original: "Fine.", rewritten: "Fine.", style: .fix) == nil)
     }
-
-    @Test func paragraphBeforeTheCursor() {
-        #expect(Rewrite.paragraph(before: "First line\nhey how r u") == "hey how r u")
-        #expect(Rewrite.paragraph(before: "no newline here") == "no newline here")
-        #expect(Rewrite.paragraph(before: "ends with newline\n") == "")
-    }
 }

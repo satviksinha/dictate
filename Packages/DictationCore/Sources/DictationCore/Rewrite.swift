@@ -55,10 +55,4 @@ public enum Rewrite {
         if style == .shorter, after >= before { return nil }
         return text
     }
-
-    /// The paragraph that ends at the cursor: everything after the last line break.
-    public static func paragraph(before text: String) -> String {
-        guard let breakIndex = text.lastIndex(of: "\n") else { return text }
-        return String(text[text.index(after: breakIndex)...])
-    }
 }
