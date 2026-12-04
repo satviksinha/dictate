@@ -47,6 +47,12 @@ def wer(hyp, ref):
     return prev[-1] / max(len(r), 1)
 
 
+def misheard(raw, script):
+    """How far the raw transcript is from the script. "heardAs" is the same line the way a
+    transcriber writes it (digits, joined letters), so a correct transcript is not counted wrong."""
+    return min(wer(raw, said) for said in (script["say"], script.get("heardAs", script["say"])))
+
+
 def checks(script, text):
     """The script's own expectations, as a list of failures."""
     failed = []
@@ -60,6 +66,19 @@ def checks(script, text):
     for phrase in script.get("mustNot", []):
         if phrase.lower() in lower:
             failed.append(f"has {phrase!r}")
+    spoken = re.findall(r"[a-z0-9']+", lower.replace("’", "'"))
+    for word in script.get("noWords", []):
+        if word.lower() in spoken:
+            failed.append(f"kept {word!r}")
+    if "notStartsWith" in script and spoken[:1] == [script["notStartsWith"]]:
+        failed.append(f"starts with {script['notStartsWith']!r}")
+    paragraphs = len([p for p in re.split(r"\n\s*\n", text) if p.strip()])
+    if "paragraphs" in script and paragraphs < script["paragraphs"]:
+        failed.append(f"{paragraphs} paragraph, wanted {script['paragraphs']}")
+    if "digits" in script and script["digits"] not in re.sub(r"\D", "", text):
+        failed.append(f"missing the digits {script['digits']}")
+    if "lines" in script and len(lines) < script["lines"]:
+        failed.append(f"{len(lines)} line, wanted {script['lines']}")
     if "numbered" in script and numbered != script["numbered"]:
         failed.append(f"{numbered} numbered lines, wanted {script['numbered']}")
     if "bullets" in script and bullets != script["bullets"]:
@@ -78,8 +97,11 @@ def sheet():
     print("Read each line into the Dictate keyboard in Notes, one dictation per line: tap the mic, read it,")
     print("tap the check mark. Say the ums and repeats as written. If you stumble, just read it again; the")
     print("last take counts. Afterwards open the Dictate app once, so the keyboard's dictations are saved.\n")
-    note = None
+    note = group = None
     for s in SCRIPTS:
+        if s.get("group") != group:
+            group = s.get("group")
+            print(f"\n## {group}\n")
         if s.get("note") and s["note"] != note:
             note = s["note"]
             print(f"\n**{note}**\n")
@@ -103,8 +125,8 @@ def load(folder, since):
 def score(folder, since):
     takes = {}
     for meta in load(folder, since):
-        best = min(SCRIPTS, key=lambda s: wer(meta["rawText"], s["say"]))
-        if wer(meta["rawText"], best["say"]) < 0.7:
+        best = min(SCRIPTS, key=lambda s: misheard(meta["rawText"], s))
+        if misheard(meta["rawText"], best) < 0.7:
             takes[best["id"]] = meta
     results = []
     for s in SCRIPTS:
@@ -114,8 +136,9 @@ def score(folder, since):
             continue
         typed = meta.get("cleanedText") or meta["rawText"]
         results.append({
-            "id": s["id"], "kind": s["kind"], "heard": wer(meta["rawText"], s["say"]),
+            "id": s["id"], "kind": s["kind"], "heard": misheard(meta["rawText"], s),
             "typed": wer(typed, s["expect"]), "failed": checks(s, typed), "status": meta.get("cleanupStatus"),
+            "group": s.get("group", ""), "info": s.get("info"), "expect": s["expect"],
             "cleaner": meta.get("cleanerName"), "rejected": meta.get("rejectionReason"),
             "raw": meta["rawText"], "text": typed,
         })
@@ -124,15 +147,25 @@ def score(folder, since):
             print(f"{r['id']:4} {r['kind']:22} not found")
             continue
         verdict = "ok" if not r["failed"] else "; ".join(r["failed"])
-        print(f"{r['id']:4} {r['kind']:22} heard {r['heard']:5.0%}  typed {r['typed']:5.0%}  {r['status']:13} {verdict}")
+        if r["info"]:
+            verdict = "look: " + r["info"]
+        print(f"{r['id']:4} {r['kind']:22} heard {r['heard']:5.0%}  typed {r['typed']:5.0%}  {str(r['status']):13} {verdict}")
         print(f"     heard: {r['raw']}")
         print(f"     typed: {r['text'].replace(chr(10), ' / ')}")
+        if r["failed"]:
+            print(f"     want:  {r['expect'].replace(chr(10), ' / ')}")
     done = [r for r in results if not r.get("missing")]
     if done:
         said = sum(len(words(s["say"])) for s in SCRIPTS if s["id"] in takes)
         heard = sum(r["heard"] * len(words(next(s["say"] for s in SCRIPTS if s["id"] == r["id"]))) for r in done)
         print(f"\n{len(done)}/{len(SCRIPTS)} scripts read. Heard: {heard / said:.1%} of words wrong, weighted by length. "
               f"Checks passed: {sum(not r['failed'] for r in done)}/{len(done)}.")
+        groups = {}
+        for r in done:
+            groups.setdefault(r["group"], []).append(r)
+        for name, rs in groups.items():
+            failing = [r["id"] for r in rs if r["failed"]]
+            print(f"  {name}: {len(rs) - len(failing)}/{len(rs)}" + (f"  failing: {', '.join(failing)}" if failing else ""))
 
 
 if __name__ == "__main__":

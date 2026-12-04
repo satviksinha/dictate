@@ -1,9 +1,10 @@
 import Foundation
 
 /// Cleanup with no model: it removes filler sounds, stutters and a number, time or day the
-/// speaker took back. It only ever deletes words (and moves a capital letter or a full stop onto
-/// a neighbour), so it cannot add anything that was not said. Every phone can run it, which makes
-/// it what a dictation gets when no model is there, or when a model failed or was rejected.
+/// speaker took back. It only ever deletes words (and moves a capital letter, a full stop or a
+/// question mark onto a neighbour), so it cannot add anything that was not said. Every phone can
+/// run it, so every dictation gets it: after the model when one tidied the text, and alone when
+/// none did.
 ///
 /// It leaves alone what needs judgement: "like", "you know", "so", lists and "scratch that".
 public enum RuleCleanup {
@@ -124,7 +125,14 @@ public enum RuleCleanup {
         var index = 0
         while index < tokens.count {
             if let kind = tokens[index].kind, let end = takenBackEnd(at: index, kind: kind, in: tokens) {
+                let wasQuestion = tokens[index..<end].contains { $0.trailing.contains("?") }
                 remove(index..<end, from: &tokens)
+                // "at three? No, actually four." is still a question: "at four?"
+                if wasQuestion, let close = (index..<min(index + 2, tokens.count)).first(where: { tokens[$0].endsSentence }),
+                    tokens[close].trailing == "."
+                {
+                    tokens[close].replaceTrailing(with: "?")
+                }
             } else {
                 index += 1
             }

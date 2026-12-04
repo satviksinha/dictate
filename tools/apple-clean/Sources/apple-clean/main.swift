@@ -60,6 +60,27 @@ struct Replay: Cleaner {
 // RULES=1 runs the rule-based cleanup, which needs no model.
 let cleaner: any Cleaner = env["RULES"] != nil ? RuleCleaner() : try env["REPLAY"].map { try Replay(path: $0) } ?? AppleModel()
 
+// What the fixed rules would change: apple-clean changes rules|layout <file.jsonl> <field>
+// Prints every text the step alters, before and after, and a count. Needs no model.
+if args.count >= 5, args[1] == "changes" {
+    let step: (String) -> String = args[2] == "layout" ? SpokenLayout.apply : RuleCleanup.clean
+    var total = 0
+    var changed = 0
+    for line in try String(contentsOfFile: args[3], encoding: .utf8).split(separator: "\n") {
+        guard let row = try JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any],
+            let text = row[args[4]] as? String, !text.isEmpty
+        else { continue }
+        total += 1
+        let after = step(text)
+        guard after != text else { continue }
+        changed += 1
+        let record: [String: Any] = ["id": row["id"] ?? "", "before": text, "after": after]
+        print(String(data: try JSONSerialization.data(withJSONObject: record, options: [.sortedKeys, .withoutEscapingSlashes]), encoding: .utf8)!)
+    }
+    FileHandle.standardError.write(Data("\(changed) of \(total) changed\n".utf8))
+    exit(0)
+}
+
 // Formatting cases: apple-clean cases <file.jsonl>...
 // Each line has "raw" and one expectation: "numbered": n, "bullets": n, "contains": text, or "plain": true.
 if args.count >= 3, args[1] == "cases" {
