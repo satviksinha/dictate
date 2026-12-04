@@ -146,6 +146,22 @@ import Testing
         #expect(result.text == written)
     }
 
+    @Test func arrowsTheModelMadeUpAreNotTyped() async {
+        // What the phone's model returned for this sentence.
+        let cleaner = FakeCleaner { _, _ in "Go to Keyboard > Home." }
+        let result = await CleanupPipeline(cleaner: cleaner, guardLevel: .strict)
+            .run("Go to the keyboard shop, then home.") { _ in }
+        #expect(result.text == "Go to the keyboard shop, then home.")
+        #expect(result.rejections == [.changedLayout])
+    }
+
+    @Test func aPathTheModelOverranIsLaidOutByTheRule() async {
+        let cleaner = FakeCleaner { _, _ in "Go to Settings > Bluetooth > Turn it on." }
+        let result = await CleanupPipeline(cleaner: cleaner, guardLevel: .strict)
+            .run("Go to settings, then Bluetooth, then turn it on.") { _ in }
+        #expect(result.text == "Go to Settings > Bluetooth, then turn it on.")
+    }
+
     @Test func rulesCanBeLeftOutToMeasureAModelAlone() async {
         let cleaner = FakeCleaner { _, _ in throw CleanerError.unavailable }
         let result = await CleanupPipeline(cleaner: cleaner, rules: false).run("the the plan works") { _ in }

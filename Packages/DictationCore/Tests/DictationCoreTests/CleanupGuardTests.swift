@@ -209,3 +209,32 @@ import Testing
                 level: .strict) == .accept)
     }
 }
+
+@Suite struct CleanupGuardLayoutTests {
+    @Test func aSentenceTurnedIntoAMenuPathIsRejected() {
+        #expect(
+            CleanupGuard.check(raw: "Go to General Assembly, then lunch.", cleaned: "Go to General Assembly > Lunch.", level: .strict)
+                == .reject(.changedLayout))
+        #expect(
+            CleanupGuard.check(raw: "Open settings, then restart the phone.", cleaned: "Open Settings > Restart the phone.")
+                == .reject(.changedLayout))
+    }
+
+    @Test func aPathThatRunsOnIntoTheInstructionIsRejected() {
+        #expect(
+            CleanupGuard.check(
+                raw: "Go to settings, then Bluetooth, then turn it on.", cleaned: "Go to Settings > Bluetooth > Turn it on.",
+                level: .strict) == .reject(.changedLayout))
+    }
+
+    @Test func aPathTheRulesWouldAlsoWriteIsAccepted() {
+        #expect(
+            CleanupGuard.check(
+                raw: "Open the file menu, then export, then PDF.", cleaned: "Open the file menu > Export > PDF.", level: .strict)
+                == .accept)
+        #expect(
+            CleanupGuard.check(
+                raw: "Go to settings, then general, then keyboard, and turn on dictate.",
+                cleaned: "Go to settings, then general, then keyboard, and turn on Dictate.", level: .strict) == .accept)
+    }
+}

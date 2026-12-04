@@ -98,6 +98,13 @@ import Testing
         #expect(SpokenLayout.apply("Go to settings, then privacy and security.") == "Go to Settings > Privacy and Security.")
     }
 
+    @Test func aCommaHeardInsideANameDoesNotSplitIt() {
+        // How the phone's transcriber wrote "privacy and security" said at normal pace.
+        #expect(
+            SpokenLayout.apply("Open settings, then privacy, and security, then location services, and turn it off.")
+                == "Open Settings > Privacy and Security > Location Services and turn it off.")
+    }
+
     @Test func goingToDoSomethingIsNotGoingSomewhere() {
         let kept = "I was going to edit, then publish, then share it."
         #expect(SpokenLayout.apply(kept) == kept)
