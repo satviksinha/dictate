@@ -151,7 +151,7 @@ struct DictationDetailView: View {
             lines.append(line)
         }
         if let cleaned = dictation.cleanedText {
-            let removed = DroppedWords.mark(raw: dictation.rawText, cleaned: cleaned).filter { !$0.kept }.map(\.word)
+            let removed = DroppedWords.removed(raw: dictation.rawText, cleaned: cleaned)
             if !removed.isEmpty { lines.append("Removed: " + removed.joined(separator: ", ")) }
         }
         if dictation.hasAudio {

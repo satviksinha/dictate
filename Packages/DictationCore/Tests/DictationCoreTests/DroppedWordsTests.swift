@@ -26,3 +26,17 @@ import Testing
         #expect(dropped("hello there", "hello there").isEmpty)
     }
 }
+
+@Suite struct DroppedWordsRemovedTests {
+    @Test func removedWordsLoseTheirOwnPunctuation() {
+        let removed = DroppedWords.removed(
+            raw: "Book the table for 4 people. Sorry, 5 people at the Italian place.",
+            cleaned: "Book the table for 5 people at the Italian place.")
+        #expect(removed == ["4", "people", "Sorry"])
+    }
+
+    @Test func removedWordsKeepPunctuationInsideThem() {
+        let removed = DroppedWords.removed(raw: "At 7:30, uh, I'm, I'm leaving.", cleaned: "I'm leaving.")
+        #expect(removed == ["At", "7:30", "uh", "I'm"])
+    }
+}
