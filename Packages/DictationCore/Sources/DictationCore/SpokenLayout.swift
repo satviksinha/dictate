@@ -58,33 +58,64 @@ public enum SpokenLayout {
     /// What comes straight before a path: "go to Settings", "under Settings", "open the File menu".
     /// How much each one says about what follows differs, so each sets how sure the rest must be.
     private enum Lead {
-        /// "go to": what follows is a place, so any menu word can start a path.
-        case goingThere
-        /// "open", "tap": what follows can be a thing to act on ("open the file, then edit").
-        case acting
+        /// "go to", "open", "tap".
+        case going
         /// "in", "under": everyday words ("in general, then"), so only a sure start counts.
         case place
     }
     private static let leads: [(words: [String], kind: Lead)] = [
-        (["go", "to"], .goingThere), (["going", "to"], .goingThere), (["head", "to"], .goingThere),
-        (["navigate", "to"], .goingThere), (["open"], .acting), (["tap"], .acting), (["click"], .acting),
-        (["select"], .acting), (["choose"], .acting), (["in"], .place), (["into"], .place), (["inside"], .place),
+        // Not "going to": that is mostly something about to be done ("going to edit, then publish").
+        (["go", "to"], .going), (["head", "to"], .going),
+        (["navigate", "to"], .going), (["open"], .going), (["tap"], .going), (["click"], .going),
+        (["select"], .going), (["choose"], .going), (["in"], .place), (["into"], .place), (["inside"], .place),
         (["under"], .place), (["from"], .place),
     ]
-    /// A first name with one of these is a menu for sure.
-    private static let sureRoots: Set<String> = ["settings", "preferences", "menu"]
-    /// These name menus too, but are also everyday words. Without any root, "go to work, then
-    /// the gym" would be a path.
+    /// A first name built on one of these is a menu for sure.
+    private static let settingsWords: Set<String> = ["settings", "preferences"]
+    /// What can follow them and still be the same place: "the Settings app".
+    private static let settingsTails: Set<String> = ["app", "page", "menu", "screen", "tab"]
+    /// These name menus too, but are also everyday words, so they start a path only when they
+    /// are the whole first name: "go to general, then keyboard" but not "go to general assembly,
+    /// then lunch". Without any root, "go to work, then the gym" would be a path.
     private static let everydayRoots: Set<String> = [
         "account", "profile", "options", "general", "privacy", "file", "edit", "view", "tools", "control", "system",
         "accessibility", "notifications", "display", "keyboard", "apps",
     ]
+    /// "the File menu" is a menu; "the set menu" is dinner.
+    private static let menuNames: Set<String> = everydayRoots.union([
+        "apple", "help", "window", "format", "insert", "start", "share", "history", "bookmarks",
+    ])
+    /// What can come before "settings" after "in" or "under": "in account settings".
+    private static let settingsOwners: Set<String> = everydayRoots.union(["app", "phone", "iphone", "ipad", "mac", "device"])
+
+    private enum Root { case sure, everyday }
+
+    /// What kind of start the first name of a path is, if it is one.
+    private static func root(of first: [Word], after lead: Lead) -> Root? {
+        var cores = first.map { $0.core.lowercased() }
+        let hadThe = cores.first == "the"
+        if hadThe { cores.removeFirst() }
+        if cores.count == 2, cores[1] == "menu", menuNames.contains(cores[0]) { return .sure }
+        if let at = cores.firstIndex(where: settingsWords.contains) {
+            let owners = cores[..<at]
+            let tails = cores[(at + 1)...]
+            let plain = owners.count <= 1 && owners.allSatisfy(settingsOwners.contains)
+                && tails.count <= 1 && tails.allSatisfy(settingsTails.contains)
+            // "In clinical settings then outcomes improve" is why "in" and "under" need the
+            // plain form. After "go to" or "open", "Chrome settings" is fine.
+            if plain || lead != .place { return .sure }
+        }
+        if !hadThe, cores.count == 1, everydayRoots.contains(cores[0]) { return .everyday }
+        return nil
+    }
     /// A name on a menu does not start with or contain these.
     private static let notNames: Set<String> = [
         "the", "a", "an", "my", "your", "i", "we", "you", "he", "she", "it", "they", "this", "that", "tell", "wait",
         "come", "call", "reply", "turn", "tap", "click", "press", "scroll", "go", "send", "text", "check", "see", "do",
         "let", "me", "us", "him", "her", "them", "is", "are", "was", "be", "back", "then", "try", "again", "restart",
-        "just", "please", "maybe", "look", "ask", "everything", "something", "nothing",
+        "just", "please", "maybe", "look", "ask", "everything", "something", "nothing", "these", "those", "some",
+        "all", "other", "such", "free", "search", "find", "enable", "disable", "toggle", "switch", "change", "type",
+        "enter", "pick", "hit", "make", "use", "set", "put", "get",
     ]
     /// The sentence carries on at one of these, so the last name ends before it.
     private static let carriesOn: Set<String> = [
@@ -116,10 +147,16 @@ public enum SpokenLayout {
         var names: [[Word]] = []
         var cursor = start
         var ended = false
+        // Where the "then" before the name being read starts.
+        var thenStart: Int?
+        var upcomingThenStart: Int?
         while !ended {
+            thenStart = upcomingThenStart
+            upcomingThenStart = nil
             // One name: up to "then", or for the last one up to where the sentence carries on.
             var name: [Word] = []
             var foundThen = false
+            let nameStart = cursor
             while cursor < words.count {
                 let word = words[cursor]
                 let lower = word.core.lowercased()
@@ -128,9 +165,18 @@ public enum SpokenLayout {
                     // rise" does: that "then" is an aside.
                     let then = lower == "then" ? word : words[cursor + 1]
                     guard then.trailing.isEmpty, word.trailing.isEmpty || lower == "then" else { return nil }
+                    upcomingThenStart = cursor
                     cursor += lower == "then" ? 1 : 2
                     foundThen = true
                     break
+                }
+                // "Privacy and Security" is one name. "Keyboard and turn it on" is not.
+                if lower == "and", let last = name.last, last.trailing.isEmpty, word.trailing.isEmpty,
+                    andJoinsAName(at: cursor, room: longestName - name.count - 1, in: words)
+                {
+                    name.append(word)
+                    cursor += 1
+                    continue
                 }
                 if !names.isEmpty, carriesOn.contains(lower) {
                     ended = true
@@ -143,19 +189,20 @@ public enum SpokenLayout {
                 if !word.trailing.isEmpty, !nextIsThen(at: cursor, in: words) { ended = true; break }
             }
             if cursor >= words.count, !foundThen { ended = true }
-            guard isName(name, first: names.isEmpty) else { return nil }
+            guard isName(name, first: names.isEmpty) else {
+                // "Settings, then General, then turn it on": the path is over and the rest is
+                // what to do there, so it ends before that "then".
+                guard names.count >= 2 else { return nil }
+                cursor = thenStart ?? nameStart
+                break
+            }
             names.append(name)
             if foundThen, cursor >= words.count { return nil }
         }
-        guard names.count >= 2 else { return nil }
-        let sure = names[0].contains { sureRoots.contains($0.core.lowercased()) }
-        let everyday = names[0].contains { everydayRoots.contains($0.core.lowercased()) }
-        switch lead {
-        case .goingThere: guard sure || everyday else { return nil }
-        // Three names in a row are not one thing done after another.
-        case .acting: guard sure || (everyday && names.count >= 3) else { return nil }
-        case .place: guard sure else { return nil }
-        }
+        guard names.count >= 2, let root = root(of: names[0], after: lead) else { return nil }
+        // An everyday word needs more to go on: three names in a row, and not after "in" or
+        // "under". Missing a path leaves the sentence as it was said; a wrong one changes it.
+        if root == .everyday, names.count < 3 || lead == .place { return nil }
 
         var written: [Word] = []
         for (position, name) in names.enumerated() {
@@ -163,6 +210,7 @@ public enum SpokenLayout {
             for (offset, word) in name.enumerated() {
                 let lower = word.core.lowercased()
                 let keepsCase = (position == 0 && offset == 0 && lower == "the") || (lower == "menu" && offset == name.count - 1)
+                    || (lower == "and" && offset > 0)
                 var text = keepsCase ? lower : capitalised(word.core)
                 // Only the last name keeps its punctuation, and not a comma that led into "and".
                 if last, offset == name.count - 1 {
@@ -174,6 +222,25 @@ public enum SpokenLayout {
             if !last { written.append(Word(">")) }
         }
         return (written, cursor)
+    }
+
+    /// Whether the "and" at `index` sits inside a name: a word or two that could be on a menu
+    /// follow it, and the name then ends at punctuation or at the next "then".
+    private static func andJoinsAName(at index: Int, room: Int, in words: [Word]) -> Bool {
+        var cursor = index + 1
+        var taken = 0
+        while cursor < words.count, taken < room {
+            let word = words[cursor]
+            let lower = word.core.lowercased()
+            guard !notNames.contains(lower), !carriesOn.contains(lower),
+                lower.range(of: #"^[a-z0-9&-]+$"#, options: .regularExpression) != nil
+            else { return false }
+            taken += 1
+            cursor += 1
+            if !word.trailing.isEmpty { return true }
+            if nextIsThen(at: cursor, in: words) { return true }
+        }
+        return false
     }
 
     private static func nextIsThen(at index: Int, in words: [Word]) -> Bool {

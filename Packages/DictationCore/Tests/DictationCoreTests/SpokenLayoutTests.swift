@@ -60,6 +60,60 @@ import Testing
         }
     }
 
+    @Test func aMenuWordInsideAnotherNameDoesNotStartAPath() {
+        for kept in [
+            "Go to general assembly, then lunch.", "Go to the keyboard shop, then home.",
+            "Go to the file, then edit, then save.",
+            // A menu in a restaurant.
+            "Go to the set menu, then dessert.", "Open the menu, then dessert, then coffee.",
+            // Settings that are not the Settings app.
+            "In clinical settings then outcomes improve.", "Under these settings then performance drops.",
+            "Open settings, then search for wifi.",
+        ] {
+            #expect(SpokenLayout.apply(kept) == kept)
+        }
+    }
+
+    @Test func aPathStopsWhereTheInstructionStarts() {
+        #expect(
+            SpokenLayout.apply("Go to settings, then general, then keyboard, then turn on dictate.")
+                == "Go to Settings > General > Keyboard, then turn on dictate.")
+        #expect(SpokenLayout.apply("Go to settings then bluetooth then turn it on.") == "Go to Settings > Bluetooth then turn it on.")
+        #expect(
+            SpokenLayout.apply("Open settings, then storage, then free up space.")
+                == "Open Settings > Storage, then free up space.")
+    }
+
+    @Test func settingsCanCarryTheNameOfWhatTheyBelongTo() {
+        #expect(SpokenLayout.apply("Go to the settings app, then privacy.") == "Go to the Settings App > Privacy.")
+        #expect(SpokenLayout.apply("Open account settings, then billing.") == "Open Account Settings > Billing.")
+        #expect(SpokenLayout.apply("In settings, then accessibility, then display, there is a toggle.")
+            == "In Settings > Accessibility > Display, there is a toggle.")
+    }
+
+    @Test func aNameCanHaveAndInIt() {
+        #expect(
+            SpokenLayout.apply("Under settings, then privacy and security, then location services, turn it off.")
+                == "Under Settings > Privacy and Security > Location Services, turn it off.")
+        #expect(SpokenLayout.apply("Go to settings, then privacy and security.") == "Go to Settings > Privacy and Security.")
+    }
+
+    @Test func goingToDoSomethingIsNotGoingSomewhere() {
+        let kept = "I was going to edit, then publish, then share it."
+        #expect(SpokenLayout.apply(kept) == kept)
+    }
+
+    @Test func twoPlacesAfterAnEverydayWordAreNotAPath() {
+        for kept in [
+            // Departments in a shop.
+            "We need to go to display, then lighting, then furniture in that store.",
+            "Head to tools, then garden, then paint at the hardware store.",
+            "Go to privacy, then security, then compliance with the questions.",
+        ] {
+            #expect(SpokenLayout.apply(kept) == kept)
+        }
+    }
+
     @Test func aLongerPathCanStartAtAnEverydayMenuWord() {
         #expect(SpokenLayout.apply("Click view, then zoom, then actual size.") == "Click View > Zoom > Actual Size.")
     }
