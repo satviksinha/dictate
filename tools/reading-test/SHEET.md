@@ -204,3 +204,62 @@ A02. please pick up some coffee beans and oat milk on your way home
 
 F01. hey just landed grabbing my bag now should be out in like twenty minutes
 
+
+## Menu paths: should get arrows
+
+P01. open settings then privacy and security then location services and turn it off
+
+P02. go to settings then bluetooth then turn it on
+
+P03. it's under settings and then notifications
+
+P04. open the file menu then export then PDF
+
+P05. go to account then notifications then email alerts and switch it off
+
+P06. tap profile then settings then sign out
+
+P07. go to settings then wifi and forget the network
+
+P08. he said go to settings then general then about and read me the serial number
+
+
+## Ordinary sentences with then: must stay sentences
+
+P09. go to work then the gym then home
+
+P10. we had dinner then dessert then coffee
+
+P11. in general then I think we should wait a week
+
+P12. open the file then send it to me
+
+P13. go to settings then tell me what you see on the screen
+
+P14. go to general assembly then lunch
+
+P15. from the menu we ordered soup then pasta then dessert
+
+P16. select all then copy then paste it into the email
+
+P17. I was going to edit then publish then share it with the team
+
+P18. in clinical settings then outcomes usually improve
+
+P19. go to the keyboard shop then home
+
+P20. open settings then restart the phone
+
+
+## Web addresses
+
+P21. the pricing is at example.com slash pricing and the docs are at example.com slash docs
+
+P22. log in at example.com slash log in
+
+P23. read example.com slash blog up to the end
+
+P24. I sent it to example.com yesterday and they signed up
+
+P25. check out the new page at example.com slash check out
+
