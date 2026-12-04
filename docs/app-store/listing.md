@@ -81,6 +81,6 @@ dictation,voice typing,speech to text,keyboard,transcribe,private,offline,on-dev
 4. `04-list.png`: a spoken list laid out as a numbered list.
 5. `05-dictionary.png`: the personal dictionary.
 6. `06-listening.png`: the app mid-dictation, with live text.
-7. `07-keyboard.png`: the Dictate keyboard in Notes, with its mic button.
+7. `07-keyboard.png`: the Dictate keyboard listening in Notes, with live text.
 
 The last two were taken on an iPhone 17 (1206 x 2622) and scaled up 9% to fit.
