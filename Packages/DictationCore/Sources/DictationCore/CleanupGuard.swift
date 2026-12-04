@@ -13,6 +13,8 @@ public enum GuardVerdict: Equatable, Sendable {
         case addedContent
         /// Spoken words are gone: the model summarised, stopped early or dropped a negation.
         case lostContent
+        /// The model wrote a menu path (" > ") where the fixed rules see none, or a longer one.
+        case changedLayout
     }
 }
 
@@ -38,6 +40,10 @@ public enum CleanupGuard {
         case strict
     }
 
+    private static func arrows(in text: String) -> Int {
+        text.components(separatedBy: " > ").count - 1
+    }
+
     public static func check(raw: String, cleaned original: String, level: Level = .standard) -> GuardVerdict {
         // List layout is formatting, not content: "1." and "-" at the start of a line are not
         // words, and the spoken "number one" or "first" they replace is not a lost word.
@@ -47,6 +53,11 @@ public enum CleanupGuard {
         let raw = isList ? TextStats.withoutEnumerators(raw) : raw
         let cleanedWords = TextStats.words(cleaned)
         if cleanedWords.isEmpty { return .reject(.empty) }
+
+        // Menu paths are `SpokenLayout`'s job, which writes them the same way every time. A
+        // model that adds arrows of its own has turned a sentence into a path ("Go to General
+        // Assembly > Lunch") or run a path on into the instruction ("> Turn it on").
+        if arrows(in: original) > arrows(in: SpokenLayout.apply(raw)) { return .reject(.changedLayout) }
 
         let rawWordCount = TextStats.words(raw).count
         let slack = max(2, rawWordCount / 20)

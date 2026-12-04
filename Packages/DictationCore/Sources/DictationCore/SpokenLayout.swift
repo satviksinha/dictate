@@ -171,9 +171,13 @@ public enum SpokenLayout {
                     break
                 }
                 // "Privacy and Security" is one name. "Keyboard and turn it on" is not.
-                if lower == "and", let last = name.last, last.trailing.isEmpty, word.trailing.isEmpty,
-                    andJoinsAName(at: cursor, room: longestName - name.count - 1, in: words)
+                // A transcriber can put a comma in the middle ("privacy, and security, then"). That
+                // is still one name when a "then" follows it.
+                if lower == "and", let last = name.last, word.trailing.isEmpty, last.trailing.isEmpty || last.trailing == ",",
+                    andJoinsAName(
+                        at: cursor, room: longestName - name.count - 1, mustLeadToThen: !last.trailing.isEmpty, in: words)
                 {
+                    name[name.count - 1] = Word(last.core)
                     name.append(word)
                     cursor += 1
                     continue
@@ -186,7 +190,9 @@ public enum SpokenLayout {
                 cursor += 1
                 // A full stop or question mark ends the path; so does a comma with no "then" after it.
                 if word.endsSentence { ended = true; break }
-                if !word.trailing.isEmpty, !nextIsThen(at: cursor, in: words) { ended = true; break }
+                let commaInsideName = word.trailing == "," && cursor < words.count && words[cursor].core.lowercased() == "and"
+                    && andJoinsAName(at: cursor, room: longestName - name.count - 1, mustLeadToThen: true, in: words)
+                if !word.trailing.isEmpty, !nextIsThen(at: cursor, in: words), !commaInsideName { ended = true; break }
             }
             if cursor >= words.count, !foundThen { ended = true }
             guard isName(name, first: names.isEmpty) else {
@@ -226,7 +232,7 @@ public enum SpokenLayout {
 
     /// Whether the "and" at `index` sits inside a name: a word or two that could be on a menu
     /// follow it, and the name then ends at punctuation or at the next "then".
-    private static func andJoinsAName(at index: Int, room: Int, in words: [Word]) -> Bool {
+    private static func andJoinsAName(at index: Int, room: Int, mustLeadToThen: Bool, in words: [Word]) -> Bool {
         var cursor = index + 1
         var taken = 0
         while cursor < words.count, taken < room {
@@ -237,8 +243,8 @@ public enum SpokenLayout {
             else { return false }
             taken += 1
             cursor += 1
-            if !word.trailing.isEmpty { return true }
-            if nextIsThen(at: cursor, in: words) { return true }
+            if nextIsThen(at: cursor, in: words), !word.endsSentence { return true }
+            if !word.trailing.isEmpty { return !mustLeadToThen }
         }
         return false
     }

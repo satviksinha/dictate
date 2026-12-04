@@ -226,6 +226,7 @@ struct DictationDetailView: View {
         case .tooLong: "It was longer than what you said, so your words were kept."
         case .addedContent: "It contained words you didn't say, so your words were kept."
         case .lostContent: "It dropped words you said, so your words were kept."
+        case .changedLayout: "It turned a sentence into a menu path, so your words were kept."
         case nil: "Your words were kept."
         }
     }
