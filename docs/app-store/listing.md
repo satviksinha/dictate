@@ -4,7 +4,7 @@ Character limits are App Store Connect's.
 
 ## Name (30)
 
-"Dictate" alone is probably taken. App Store Connect tells you when you create the app record. In order of preference:
+"Dictate" alone was taken. The app record uses "Dictate: On-Device Dictation". The options were, in order of preference:
 
 1. Dictate: Private Dictation (26)
 2. Dictate: On-Device Dictation (28)
@@ -73,7 +73,7 @@ dictation,voice typing,speech to text,keyboard,transcribe,private,offline,on-dev
 
 ## Screenshots
 
-6.9-inch iPhone (1320 x 2868) is required. The seven in `screenshots/` are that size. The first five are from the Release build on the iPhone 18 Pro Max simulator, with made-up dictations.
+App Store Connect requires the "iPhone with Dynamic Island (medium display)" slot, which takes 1206 x 2622 or 1179 x 2556. The seven in `screenshots/` are 1206 x 2622 with no alpha channel. The first five are from the Release build on the iPhone 18 Pro Max simulator, with made-up dictations, scaled down from 1320 x 2868.
 
 1. `01-home.png`: the home screen with a spoken list, a corrected number and a menu path.
 2. `02-typed.png`: what Dictate typed for the corrected number.
@@ -83,4 +83,4 @@ dictation,voice typing,speech to text,keyboard,transcribe,private,offline,on-dev
 6. `06-listening.png`: the app mid-dictation, with live text.
 7. `07-keyboard.png`: the Dictate keyboard listening in Notes, with live text.
 
-The last two were taken on an iPhone 17 (1206 x 2622) and scaled up 9% to fit.
+The last two were taken on an iPhone 17 at that size.

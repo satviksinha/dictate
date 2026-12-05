@@ -8,8 +8,8 @@ Dictate is a dictation app and keyboard. Everything runs on the iPhone: Apple's 
 
 How to test the app:
 1. Open Dictate. A short setup flow asks for the microphone, has you try one dictation and helps you add the keyboard. The dictation, keyboard and model steps can be skipped.
-2. On the main screen, tap Start, say a sentence with an "um" in it, and tap Stop. The cleaned text appears and is copied.
-3. Optional: in Settings (gear icon), tap Download model to get the 1.7 GB Qwen3.5 2B model. Without it, Dictate uses Apple's on-device model (Apple Intelligence must be on). Without either, it types the transcript with stutters and taken-back numbers removed by plain rules.
+2. On the main screen, tap the orange microphone button, say a sentence with an "um" in it, and tap the stop button. The cleaned text appears and is copied.
+3. Optional: in Settings (gear icon), tap "Download Qwen3.5 2B" to get the 1.7 GB model. Without it, Dictate uses Apple's on-device model (Apple Intelligence must be on). Without either, it types the transcript with stutters and taken-back numbers removed by plain rules.
 
 How to test the keyboard:
 1. The setup flow's Open Settings button goes to Dictate's page in Settings: tap Keyboards, turn on Dictate and Allow Full Access. A checklist floats over Settings in Picture in Picture while you do this. (Or: Settings > General > Keyboard > Keyboards > Add New Keyboard > Dictate.)
