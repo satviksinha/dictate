@@ -12,7 +12,7 @@ Character limits are App Store Connect's.
 
 ## Subtitle (30)
 
-Say it. Get it in writing. (26)
+Your voice, typed. (18)
 
 ## Category
 
@@ -40,13 +40,13 @@ https://github.com/satviksinha/dictate/issues
 
 ## Promotional text (170)
 
-Say it out loud. Get it in writing. Dictate turns what you say into a message that reads as if you typed it, on your iPhone. What you say never leaves it. English only.
+Your voice, typed. Dictate turns what you say into a message that reads the way you'd write it, on your iPhone. What you say never leaves it. English only.
 
 ## Description (4000)
 
-Say it out loud. Get it in writing.
+Your voice, typed.
 
-Dictate turns what you say into a message that reads as if you typed it. It takes out the stutters and repeated words, keeps the number you corrected yourself to, fixes the punctuation, and lays out lists, menu paths and web addresses when you speak them. Then it types the result into WhatsApp, Telegram, Messages or any other app.
+Dictate turns what you say into a message that reads the way you'd write it. It takes out the stutters and repeated words, keeps the number you corrected yourself to, fixes the punctuation, and lays out lists, menu paths and web addresses when you speak them. Then it types the result into WhatsApp, Telegram, Messages or any other app.
 
 Everything runs on your iPhone. Apple's on-device speech model transcribes you, and a small language model on the phone cleans up the text. There's no account and no server, and nothing you say leaves the phone.
 
@@ -73,14 +73,22 @@ dictation,voice typing,speech to text,keyboard,transcribe,private,offline,on-dev
 
 ## Screenshots
 
-App Store Connect requires the "iPhone with Dynamic Island (medium display)" slot, which takes 1206 x 2622 or 1179 x 2556. The seven in `screenshots/` are 1206 x 2622 with no alpha channel. The first five are from the Release build on the iPhone 18 Pro Max simulator, with made-up dictations, scaled down from 1320 x 2868.
+App Store Connect requires the "iPhone with Dynamic Island (medium display)" slot, which takes 1206 x 2622 or 1179 x 2556.
 
-1. `01-home.png`: the home screen with a spoken list, a corrected number and a menu path.
-2. `02-typed.png`: what Dictate typed for the corrected number.
-3. `03-said.png`: the same dictation as it was said.
-4. `04-list.png`: a spoken list laid out as a numbered list.
-5. `05-dictionary.png`: the personal dictionary.
-6. `06-listening.png`: the app mid-dictation, with live text.
-7. `07-keyboard.png`: the Dictate keyboard listening in Notes, with live text.
+Upload the seven in `screenshots/captioned/`, in this order. Search results show the first three, so those carry the main points. People decide from these images, and "on-device" in the name means little to most of them, so each one says its point in a caption.
 
-The last two were taken on an iPhone 17 at that size.
+1. `01-on-device.png`: "Nothing you say leaves your iPhone." Over the home screen.
+2. `02-any-app.png`: "Dictate in any app." Over the keyboard listening in Notes.
+3. `03-listening.png`: "Your voice, typed." Over the app mid-dictation.
+4. `04-corrections.png`: "Correct yourself as you go." Over what Dictate typed for a corrected number.
+5. `05-original.png`: "See what you really said." Over the same dictation as it was said.
+6. `06-lists.png`: "Say a list. Get a list." Over a spoken list laid out as a numbered list.
+7. `07-names.png`: "Teach it the names it gets wrong." Over the personal dictionary.
+
+All are 1206 x 2622 with no alpha channel. `captions.sh` draws them from the plain screenshots with `caption.swift`, in the app's own colours and heading font. To change a caption, edit the line in `captions.sh` and run:
+
+```bash
+sh docs/app-store/captions.sh
+```
+
+The plain screenshots are in `screenshots/`. `01` to `05` are from the Release build on the iPhone 18 Pro Max simulator, with made-up dictations, scaled down from 1320 x 2868. `06-listening.png` and `07-keyboard.png` were taken on an iPhone 17.
