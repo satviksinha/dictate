@@ -1,3 +1,4 @@
+import DictationCore
 import SwiftUI
 
 struct RootView: View {
@@ -5,6 +6,11 @@ struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var startedInOnboarding = AppModel.shared.onboarding.isShowing
     @State private var tab = HomeTab.home
+    /// The dictation that is open, however the screen is showing it.
+    @State private var selection: UUID?
+    /// Set while the screen is wide enough for two pages: an unfolded iPhone.
+    @State private var split: PageSplit?
+    @State private var hinge = Hinge()
 
     var body: some View {
         ZStack {
@@ -41,19 +47,28 @@ struct RootView: View {
         }
     }
 
+    /// One page on an ordinary screen. On an unfolded one, the feed keeps the left page and
+    /// whatever is open, a dictation or the recorder, takes the right.
     private var home: some View {
-        ZStack(alignment: .bottom) {
-            Group {
-                switch tab {
-                case .home: NavigationStack { HomeView(model: model) }
-                case .settings: NavigationStack { SettingsView(model: model) }
+        // The reader only measures: its own size never depends on the pages inside it.
+        GeometryReader { proxy in
+            let insets = proxy.safeAreaInsets
+            pages
+                // Two pages meet at the middle of the glass, so they start at its edge and run
+                // under the status strip. Each keeps its own words clear of it.
+                .offset(x: split == nil ? 0 : -insets.leading)
+                .onChange(of: [proxy.size.width, insets.leading, insets.trailing], initial: true) { old, new in
+                    let pages = PageSplit(
+                        width: proxy.size.width, leadingInset: insets.leading, trailingInset: insets.trailing)
+                    // Going from one page to two is the phone unfolding, not the app opening.
+                    if split == nil, pages != nil, old != new { hinge.screenUnfolded() }
+                    split = pages
                 }
-            }
-            TabBar(tab: $tab) { model.startDictation() }
         }
         .background(Theme.background)
-        .sheet(isPresented: recorderShown) {
-            RecordingSheet(model: model)
+        .background { HingeReader(hinge: hinge).frame(width: 0, height: 0) }
+        .sheet(isPresented: recorderSheetShown) {
+            RecordingSheet(model: model) { model.showsRecorder = false }
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
                 .presentationBackground(Theme.background)
@@ -61,10 +76,85 @@ struct RootView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { model.onboarding.refresh() }
         }
+        .onChange(of: selection) { _, _ in
+            // Choosing a dictation on the left page puts a finished recorder away.
+            if split != nil, !model.session.isBusy { model.showsRecorder = false }
+        }
     }
 
-    private var recorderShown: Binding<Bool> {
-        Binding(get: { model.showsRecorder }, set: { model.showsRecorder = $0 })
+    private var pages: some View {
+        HStack(spacing: 0) {
+            ZStack(alignment: .bottom) {
+                Group {
+                    switch tab {
+                    case .home:
+                        NavigationStack(path: split == nil ? pushed : .constant([])) {
+                            HomeView(model: model, selection: $selection, highlighted: split == nil ? nil : shownID)
+                        }
+                    case .settings: NavigationStack { SettingsView(model: model) }
+                    }
+                }
+                TabBar(tab: $tab) { model.startDictation() }
+            }
+            .frame(width: split.map { CGFloat($0.leftFrame) })
+            .background(Theme.background)
+            // Above the right page, which comes out from under the fold.
+            .zIndex(1)
+            if let split {
+                rightPage(split)
+                    .frame(width: CGFloat(split.rightFrame), alignment: .leading)
+                    .opacity(reveal)
+                    .offset(x: (reveal - 1) * 56)
+                    .animation(.smooth(duration: 0.25), value: reveal)
+            }
+        }
+    }
+
+    private func rightPage(_ split: PageSplit) -> some View {
+        Group {
+            if model.showsRecorder {
+                RecordingSheet(model: model) {
+                    // The dictation just made is the newest, which shows when nothing is chosen.
+                    if case .done = model.session.state { selection = nil }
+                    model.showsRecorder = false
+                }
+                .frame(width: CGFloat(split.right))
+            } else if let id = shownID {
+                NavigationStack { DictationDetailView(model: model, id: id) }
+                    .id(id)
+            } else {
+                // The left page already says there is nothing yet. This one only says what it is for.
+                Text("What you say opens on this page.")
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.secondary)
+                    .padding(24)
+                    .frame(width: CGFloat(split.right), alignment: .leading)
+                    .frame(maxHeight: .infinity, alignment: .top)
+            }
+        }
+        .transition(.opacity)
+        .animation(.easeInOut(duration: 0.2), value: model.showsRecorder)
+    }
+
+    /// The dictation on the right page: the one chosen, or else the newest.
+    private var shownID: UUID? {
+        if let selection, model.dictations.contains(where: { $0.id == selection }) { return selection }
+        return model.dictations.max { $0.createdAt < $1.createdAt }?.id
+    }
+
+    /// How far the right page has come out as the phone unfolds.
+    private var reveal: Double { PageSplit.reveal(hingeAngle: hinge.angle, moving: hinge.moving) }
+
+    /// On one page an open dictation is pushed over the feed.
+    private var pushed: Binding<[UUID]> {
+        Binding(get: { selection.map { [$0] } ?? [] }, set: { selection = $0.last })
+    }
+
+    /// The recorder is a sheet on one page. On two it is the right-hand page.
+    private var recorderSheetShown: Binding<Bool> {
+        Binding(
+            get: { model.showsRecorder && split == nil },
+            set: { if split == nil { model.showsRecorder = $0 } })
     }
 }
 
@@ -117,3 +207,4 @@ private struct TabBar: View {
         .accessibilityAddTraits(tab == target ? .isSelected : [])
     }
 }
+

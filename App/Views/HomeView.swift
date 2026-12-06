@@ -4,6 +4,10 @@ import SwiftUI
 /// The home feed: a greeting, this week in numbers, and every dictation as a card, by day.
 struct HomeView: View {
     let model: AppModel
+    /// The dictation that is open. Setting it opens one: pushed on one page, beside the feed on two.
+    @Binding var selection: UUID?
+    /// The card to mark as open, when the open dictation shows beside the feed.
+    var highlighted: UUID?
 
     var body: some View {
         ScrollView {
@@ -57,13 +61,15 @@ struct HomeView: View {
 
     private var stats: some View {
         let week = HistoryDigest.week(model.dictations, now: .now)
-        return HStack(spacing: 8) {
+        return HStack(alignment: .top, spacing: 8) {
             StatTile(value: week.words.formatted(), label: "words this week")
             StatTile(value: week.dropped.formatted(), label: "words removed")
             StatTile(
                 value: week.averageCleanupSeconds.map { "\($0.formatted(.number.precision(.fractionLength(1)))) s" } ?? "–",
                 label: "average cleanup")
         }
+        // The tiles share the height of the tallest, whose label may wrap.
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     @ViewBuilder private var feed: some View {
@@ -86,10 +92,13 @@ struct HomeView: View {
                     .padding(.top, 18)
                     .padding(.bottom, 8)
                 ForEach(day.dictations) { dictation in
-                    NavigationLink(value: dictation.id) {
-                        EntryCard(dictation: dictation)
+                    Button {
+                        selection = dictation.id
+                    } label: {
+                        EntryCard(dictation: dictation, isOpen: dictation.id == highlighted)
                     }
                     .buttonStyle(.plain)
+                    .accessibilityAddTraits(dictation.id == highlighted ? .isSelected : [])
                     .contextMenu {
                         Button("Copy", systemImage: "doc.on.doc") { model.copy(dictation.bestText) }
                         Button("Delete", systemImage: "trash", role: .destructive) { model.delete(dictation) }
@@ -118,7 +127,7 @@ private struct StatTile: View {
                 .foregroundStyle(Theme.secondary)
                 .lineLimit(2)
         }
-        .frame(maxWidth: .infinity, minHeight: 44, alignment: .topLeading)
+        .frame(maxWidth: .infinity, minHeight: 44, maxHeight: .infinity, alignment: .topLeading)
         .padding(12)
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16))
         .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.hairline))
@@ -129,6 +138,7 @@ private struct StatTile: View {
 /// One dictation in the feed: what was typed, when, and what the cleanup did.
 private struct EntryCard: View {
     let dictation: Dictation
+    var isOpen = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -154,7 +164,10 @@ private struct EntryCard: View {
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18))
-        .overlay(RoundedRectangle(cornerRadius: 18).stroke(Theme.hairline))
+        .overlay(
+            RoundedRectangle(cornerRadius: 18)
+                .stroke(isOpen ? Theme.accent : Theme.hairline, lineWidth: isOpen ? 1.5 : 1)
+        )
         .contentShape(RoundedRectangle(cornerRadius: 18))
     }
 

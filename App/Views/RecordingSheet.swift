@@ -1,12 +1,13 @@
 import DictationCore
 import SwiftUI
 
-/// The recording sheet: the words arriving in the serif with fillers greyed as you say them,
-/// the voice meter, Stop and Cancel; then the tidied text, copied, with the removed words
-/// falling away.
+/// The recorder, a sheet on one page and the right-hand page on two: the words arriving in the
+/// serif with fillers greyed as you say them, the voice meter, Stop and Cancel; then the tidied
+/// text, copied, with the removed words falling away.
 struct RecordingSheet: View {
     let model: AppModel
-    @Environment(\.dismiss) private var dismiss
+    /// Puts the recorder away.
+    let close: () -> Void
     @State private var showingOriginal = false
     /// The finished dictation's words while the removed ones fall away.
     @State private var settling: [DroppedWords.Mark]?
@@ -92,7 +93,7 @@ struct RecordingSheet: View {
                 HStack(spacing: 34) {
                     roundButton("xmark", label: "Cancel") {
                         model.cancelDictation()
-                        dismiss()
+                        close()
                     }
                     Button {
                         model.stopDictation()
@@ -138,7 +139,7 @@ struct RecordingSheet: View {
                 }
                 .font(.subheadline)
                 HStack(spacing: 10) {
-                    PrimaryButton(title: "Done") { dismiss() }
+                    PrimaryButton(title: "Done") { close() }
                     Button {
                         model.startDictation()
                     } label: {
@@ -161,7 +162,7 @@ struct RecordingSheet: View {
                 } else {
                     PrimaryButton(title: "Try again") { model.startDictation() }
                 }
-                Button("Close") { dismiss() }.foregroundStyle(Theme.secondary)
+                Button("Close") { close() }.foregroundStyle(Theme.secondary)
             }
         }
     }
