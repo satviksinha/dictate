@@ -73,22 +73,22 @@ dictation,voice typing,speech to text,keyboard,transcribe,private,offline,on-dev
 
 ## Screenshots
 
-App Store Connect requires the "iPhone with Dynamic Island (medium display)" slot, which takes 1206 x 2622 or 1179 x 2556. The eight in `screenshots/` are 1206 x 2622 with no alpha channel. `01` to `05` are from the Release build on the iPhone 18 Pro Max simulator, with made-up dictations, scaled down from 1320 x 2868.
+App Store Connect requires the "iPhone with Dynamic Island (medium display)" slot, which takes 1206 x 2622 or 1179 x 2556.
 
-People decide from the first image, and "on-device" in the name means little to most of them. So the first one carries a caption that says it plainly.
+Upload the seven in `screenshots/captioned/`, in this order. Search results show the first three, so those carry the main points. People decide from these images, and "on-device" in the name means little to most of them, so each one says its point in a caption.
 
-0. `00-on-device.png`: goes first. The home screen in a phone, under "Nothing you say leaves your iPhone." Made by `caption.swift`:
+1. `01-on-device.png`: "Nothing you say leaves your iPhone." Over the home screen.
+2. `02-any-app.png`: "Dictate in any app." Over the keyboard listening in Notes.
+3. `03-listening.png`: "Say it out loud. Get it in writing." Over the app mid-dictation.
+4. `04-corrections.png`: "Correct yourself as you go." Over what Dictate typed for a corrected number.
+5. `05-original.png`: "See what you really said." Over the same dictation as it was said.
+6. `06-lists.png`: "Say a list. Get a list." Over a spoken list laid out as a numbered list.
+7. `07-names.png`: "Teach it the names it gets wrong." Over the personal dictionary.
 
-   ```bash
-   swift docs/app-store/caption.swift docs/app-store/screenshots/01-home.png docs/app-store/screenshots/00-on-device.png "Nothing you say" "leaves your iPhone." "Dictation that runs on the phone. No account."
-   ```
+All are 1206 x 2622 with no alpha channel. `captions.sh` draws them from the plain screenshots with `caption.swift`, in the app's own colours and heading font. To change a caption, edit the line in `captions.sh` and run:
 
-1. `01-home.png`: the home screen with a spoken list, a corrected number and a menu path.
-2. `02-typed.png`: what Dictate typed for the corrected number.
-3. `03-said.png`: the same dictation as it was said.
-4. `04-list.png`: a spoken list laid out as a numbered list.
-5. `05-dictionary.png`: the personal dictionary.
-6. `06-listening.png`: the app mid-dictation, with live text.
-7. `07-keyboard.png`: the Dictate keyboard listening in Notes, with live text.
+```bash
+sh docs/app-store/captions.sh
+```
 
-The last two were taken on an iPhone 17 at that size.
+The plain screenshots are in `screenshots/`. `01` to `05` are from the Release build on the iPhone 18 Pro Max simulator, with made-up dictations, scaled down from 1320 x 2868. `06-listening.png` and `07-keyboard.png` were taken on an iPhone 17.
