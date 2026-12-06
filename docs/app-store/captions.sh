@@ -14,7 +14,7 @@ mkdir -p "$out"
 "$bin" $plain/07-keyboard.png $out/02-any-app.png \
     "Dictate in" "any app." "Switch to the Dictate keyboard and talk."
 "$bin" $plain/06-listening.png $out/03-listening.png \
-    "Say it out loud." "Get it in writing." "Your words appear as you speak."
+    "Your voice," "typed." "Your words appear as you speak."
 "$bin" $plain/02-typed.png $out/04-corrections.png \
     "Correct yourself" "as you go." "Say 4, then 5. Dictate writes 5."
 "$bin" $plain/03-said.png $out/05-original.png \

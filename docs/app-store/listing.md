@@ -79,7 +79,7 @@ Upload the seven in `screenshots/captioned/`, in this order. Search results show
 
 1. `01-on-device.png`: "Nothing you say leaves your iPhone." Over the home screen.
 2. `02-any-app.png`: "Dictate in any app." Over the keyboard listening in Notes.
-3. `03-listening.png`: "Say it out loud. Get it in writing." Over the app mid-dictation.
+3. `03-listening.png`: "Your voice, typed." Over the app mid-dictation.
 4. `04-corrections.png`: "Correct yourself as you go." Over what Dictate typed for a corrected number.
 5. `05-original.png`: "See what you really said." Over the same dictation as it was said.
 6. `06-lists.png`: "Say a list. Get a list." Over a spoken list laid out as a numbered list.
