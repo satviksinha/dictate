@@ -8,6 +8,8 @@ struct RootView: View {
     @State private var tab = HomeTab.home
     /// The dictation that is open, however the screen is showing it.
     @State private var selection: UUID?
+    /// The page that is open from Settings.
+    @State private var settingsSelection: SettingsPage?
     /// Set while the screen is wide enough for two pages: an unfolded iPhone.
     @State private var split: PageSplit?
     @State private var hinge = Hinge()
@@ -83,6 +85,9 @@ struct RootView: View {
                 // Choosing a dictation on the left page puts a finished recorder away.
                 if split != nil, !model.session.isBusy { model.showsRecorder = false }
             }
+            .onChange(of: settingsSelection) { _, _ in
+                if split != nil, !model.session.isBusy { model.showsRecorder = false }
+            }
     }
 
     private var pages: some View {
@@ -94,7 +99,12 @@ struct RootView: View {
                         NavigationStack(path: split == nil ? pushed : .constant([])) {
                             HomeView(model: model, selection: $selection, highlighted: split == nil ? nil : shownID)
                         }
-                    case .settings: NavigationStack { SettingsView(model: model) }
+                    case .settings:
+                        NavigationStack(path: split == nil ? settingsPushed : .constant([])) {
+                            SettingsView(
+                                model: model, selection: $settingsSelection,
+                                highlighted: split == nil ? nil : shownSettingsPage)
+                        }
                     }
                 }
                 TabBar(tab: $tab) { model.startDictation() }
@@ -120,6 +130,10 @@ struct RootView: View {
                     model.showsRecorder = false
                 }
                 .frame(width: CGFloat(split.right))
+            } else if tab == .settings {
+                // Settings keeps the left page and the page it opens takes this one.
+                NavigationStack { SettingsPageView(model: model, page: shownSettingsPage) }
+                    .id(shownSettingsPage)
             } else if let id = shownID {
                 NavigationStack { DictationDetailView(model: model, id: id) }
                     .id(id)
@@ -143,12 +157,20 @@ struct RootView: View {
         return model.dictations.max { $0.createdAt < $1.createdAt }?.id
     }
 
+    /// The Settings page on the right page: the one chosen, or else the dictionary.
+    private var shownSettingsPage: SettingsPage { settingsSelection ?? .dictionary }
+
     /// How far the right page has come out as the phone unfolds.
     private var reveal: Double { PageSplit.reveal(hingeAngle: hinge.angle, moving: hinge.moving) }
 
     /// On one page an open dictation is pushed over the feed.
     private var pushed: Binding<[UUID]> {
         Binding(get: { selection.map { [$0] } ?? [] }, set: { selection = $0.last })
+    }
+
+    /// On one page a page opened from Settings is pushed over it.
+    private var settingsPushed: Binding<[SettingsPage]> {
+        Binding(get: { settingsSelection.map { [$0] } ?? [] }, set: { settingsSelection = $0.last })
     }
 
     /// The recorder is a sheet on one page. On two it is the right-hand page.
