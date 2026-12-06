@@ -6,13 +6,18 @@ import UIKit
 /// The first-run flow: which screen is showing and what is already true on this phone.
 @MainActor @Observable
 final class OnboardingModel {
-    private(set) var flow = OnboardingFlow()
+    private(set) var flow = OnboardingFlow() {
+        // iOS closes the app when Full Access is switched on. The step is saved so the flow
+        // picks up there, not at the welcome screen.
+        didSet { if isShowing { defaults.set(flow.step.rawValue, forKey: Self.stepKey) } }
+    }
     var isShowing: Bool
     private(set) var microphoneGranted = false
     private(set) var keyboardEnabled = false
     /// True while the Dictate keyboard is on screen with Full Access.
     private(set) var keyboardOnScreen = false
 
+    private static let stepKey = "onboardingStep"
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let downloader: ModelDownloader
     @ObservationIgnored private let usesFakes: Bool
@@ -26,6 +31,10 @@ final class OnboardingModel {
         // Scripted runs go straight to the app unless they ask for the first-run flow.
         isShowing = usesFakes ? arguments.contains("-onboarding") : !defaults.bool(forKey: "onboardingDone")
         refresh()
+        if !usesFakes, let resumed = OnboardingFlow(resuming: defaults.string(forKey: Self.stepKey), facts) {
+            flow = resumed
+            isShowing = true
+        }
         #if DEBUG
             // Scripted runs can open the flow at one step: -onboardingStep keyboardSetup
             if let index = arguments.firstIndex(of: "-onboardingStep"), arguments.count > index + 1,
@@ -79,6 +88,7 @@ final class OnboardingModel {
     func finish() {
         guide.stop()
         defaults.set(true, forKey: "onboardingDone")
+        defaults.removeObject(forKey: Self.stepKey)
         isShowing = false
         showsEveryStep = false
         flow = OnboardingFlow()
@@ -89,8 +99,8 @@ final class OnboardingModel {
     func open(at step: OnboardingFlow.Step = .welcome) {
         showsEveryStep = step == .welcome
         refresh()
-        flow = OnboardingFlow(step: step)
         isShowing = true
+        flow = OnboardingFlow(step: step)
     }
 }
 

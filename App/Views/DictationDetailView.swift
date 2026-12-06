@@ -74,6 +74,10 @@ struct DictationDetailView: View {
             .lineSpacing(4)
             .foregroundStyle(text.isEmpty ? Theme.secondary : Theme.text)
             .textSelection(.enabled)
+            // While a redo runs, the old text gives way to grey bars of the same shape.
+            .redacted(reason: retrying ? .placeholder : [])
+            .modifier(Pulse(on: retrying))
+            .accessibilityLabel(retrying ? "Working on it" : text)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(18)
             .background(Theme.surface, in: RoundedRectangle(cornerRadius: 20))
@@ -105,7 +109,20 @@ struct DictationDetailView: View {
                     retrying = false
                 }
             } label: {
-                Label(retrying ? "Working" : "Redo", systemImage: "arrow.clockwise").secondaryAction()
+                // The Redo label stays in place, unseen, so the button keeps its size.
+                Label("Redo", systemImage: "arrow.clockwise")
+                    .opacity(retrying ? 0 : 1)
+                    .overlay {
+                        if retrying {
+                            HStack(spacing: 6) {
+                                ProgressView().controlSize(.small)
+                                Text("Working")
+                            }
+                            .fixedSize()
+                        }
+                    }
+                    .secondaryAction()
+                    .accessibilityLabel(retrying ? "Working" : "Redo")
             }
             .disabled(retrying || (dictation.rawText.isEmpty && !dictation.hasAudio))
         }
@@ -283,5 +300,24 @@ final class RecordingPlayer {
         ticker?.invalidate()
         isPlaying = false
         progress = 0
+    }
+}
+
+/// Fades a view in and out while something is under way. Still when Reduce Motion is on.
+private struct Pulse: ViewModifier {
+    let on: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var dim = false
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(dim ? 0.4 : 1)
+            .onChange(of: on, initial: true) { _, on in
+                if on, !reduceMotion {
+                    withAnimation(.easeInOut(duration: 0.7).repeatForever(autoreverses: true)) { dim = true }
+                } else {
+                    withAnimation(.easeOut(duration: 0.2)) { dim = false }
+                }
+            }
     }
 }

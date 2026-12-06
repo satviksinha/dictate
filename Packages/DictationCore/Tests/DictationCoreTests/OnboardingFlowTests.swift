@@ -64,3 +64,28 @@ import Testing
         #expect(first > 0 && first < last && last == 1)
     }
 }
+
+/// iOS closes the app when Full Access is switched on, so the flow has to pick up where it was.
+@Suite struct OnboardingFlowResumeTests {
+    typealias Facts = OnboardingFlow.Facts
+    let fresh = Facts(microphoneGranted: false, keyboardEnabled: false, modelReady: false)
+
+    @Test func resumesAtTheSavedStep() {
+        #expect(OnboardingFlow(resuming: "firstDictation", fresh)?.step == .firstDictation)
+    }
+
+    @Test func aSavedStepThatIsNowDoneMovesToTheNextOne() {
+        let keyboardOn = Facts(microphoneGranted: true, keyboardEnabled: true, modelReady: false)
+        #expect(OnboardingFlow(resuming: "keyboardSetup", keyboardOn)?.step == .keyboardPractice)
+    }
+
+    @Test func aSavedStepStillToDoStays() {
+        let micOnly = Facts(microphoneGranted: true, keyboardEnabled: false, modelReady: false)
+        #expect(OnboardingFlow(resuming: "keyboardSetup", micOnly)?.step == .keyboardSetup)
+    }
+
+    @Test func nothingSavedOrUnreadableMeansNoResume() {
+        #expect(OnboardingFlow(resuming: nil, fresh) == nil)
+        #expect(OnboardingFlow(resuming: "notAStep", fresh) == nil)
+    }
+}

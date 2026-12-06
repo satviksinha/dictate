@@ -25,6 +25,15 @@ public struct OnboardingFlow: Sendable, Equatable {
         self.step = step
     }
 
+    /// Picks up at a step saved before the app was closed. iOS closes the app when Full Access
+    /// is switched on, so this is the usual way back from Settings. A saved step that is done
+    /// by now gives way to the next one. Nil when nothing readable was saved.
+    public init?(resuming saved: String?, _ facts: Facts) {
+        guard let saved, let step = Step(rawValue: saved) else { return nil }
+        self.step = step
+        if !Self.applies(step, facts) { advance(facts) }
+    }
+
     private static func applies(_ step: Step, _ facts: Facts) -> Bool {
         switch step {
         case .microphone: !facts.microphoneGranted
