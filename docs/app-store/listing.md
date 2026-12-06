@@ -12,7 +12,7 @@ Character limits are App Store Connect's.
 
 ## Subtitle (30)
 
-Say it. Get it in writing. (26)
+Your voice, typed. (18)
 
 ## Category
 
@@ -40,13 +40,13 @@ https://github.com/satviksinha/dictate/issues
 
 ## Promotional text (170)
 
-Say it out loud. Get it in writing. Dictate turns what you say into a message that reads as if you typed it, on your iPhone. What you say never leaves it. English only.
+Your voice, typed. Dictate turns what you say into a message that reads the way you'd write it, on your iPhone. What you say never leaves it. English only.
 
 ## Description (4000)
 
-Say it out loud. Get it in writing.
+Your voice, typed.
 
-Dictate turns what you say into a message that reads as if you typed it. It takes out the stutters and repeated words, keeps the number you corrected yourself to, fixes the punctuation, and lays out lists, menu paths and web addresses when you speak them. Then it types the result into WhatsApp, Telegram, Messages or any other app.
+Dictate turns what you say into a message that reads the way you'd write it. It takes out the stutters and repeated words, keeps the number you corrected yourself to, fixes the punctuation, and lays out lists, menu paths and web addresses when you speak them. Then it types the result into WhatsApp, Telegram, Messages or any other app.
 
 Everything runs on your iPhone. Apple's on-device speech model transcribes you, and a small language model on the phone cleans up the text. There's no account and no server, and nothing you say leaves the phone.
 

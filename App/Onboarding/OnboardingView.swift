@@ -208,8 +208,8 @@ private struct WelcomeStep: View {
             wordmark.padding(.top, 18)
             Spacer()
             VStack(spacing: 10) {
-                (Text("Say it out loud.\n").foregroundStyle(Theme.text)
-                    + Text("Get it in writing.").italic().foregroundStyle(Theme.accentText))
+                (Text("Your voice,\n").foregroundStyle(Theme.text)
+                    + Text("typed.").italic().foregroundStyle(Theme.accentText))
                     .font(Theme.display(32))
                     .multilineTextAlignment(.center)
                 Text("Typed into any app. All on this iPhone.")
