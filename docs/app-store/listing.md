@@ -73,7 +73,15 @@ dictation,voice typing,speech to text,keyboard,transcribe,private,offline,on-dev
 
 ## Screenshots
 
-App Store Connect requires the "iPhone with Dynamic Island (medium display)" slot, which takes 1206 x 2622 or 1179 x 2556. The seven in `screenshots/` are 1206 x 2622 with no alpha channel. The first five are from the Release build on the iPhone 18 Pro Max simulator, with made-up dictations, scaled down from 1320 x 2868.
+App Store Connect requires the "iPhone with Dynamic Island (medium display)" slot, which takes 1206 x 2622 or 1179 x 2556. The eight in `screenshots/` are 1206 x 2622 with no alpha channel. `01` to `05` are from the Release build on the iPhone 18 Pro Max simulator, with made-up dictations, scaled down from 1320 x 2868.
+
+People decide from the first image, and "on-device" in the name means little to most of them. So the first one carries a caption that says it plainly.
+
+0. `00-on-device.png`: goes first. The home screen in a phone, under "Nothing you say leaves your iPhone." Made by `caption.swift`:
+
+   ```bash
+   swift docs/app-store/caption.swift docs/app-store/screenshots/01-home.png docs/app-store/screenshots/00-on-device.png "Nothing you say" "leaves your iPhone." "Dictation that runs on the phone. No account."
+   ```
 
 1. `01-home.png`: the home screen with a spoken list, a corrected number and a menu path.
 2. `02-typed.png`: what Dictate typed for the corrected number.
