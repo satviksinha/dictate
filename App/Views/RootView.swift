@@ -30,7 +30,6 @@ struct RootView: View {
                 // under the status strip. Each keeps its own words clear of it.
                 .offset(x: split == nil ? 0 : -insets.leading)
                 .environment(\.pages, split)
-                .environment(\.pageReveal, reveal)
                 .onChange(of: [proxy.size.width, insets.leading, insets.trailing], initial: true) { old, new in
                     let pages = PageSplit(
                         width: proxy.size.width, leadingInset: insets.leading, trailingInset: insets.trailing)

@@ -56,8 +56,6 @@ struct HingeReader: UIViewRepresentable {
 extension EnvironmentValues {
     /// The two pages of an unfolded iPhone. Nil on a screen that shows one.
     @Entry var pages: PageSplit?
-    /// How far the right-hand page has come out from the fold, 0 to 1.
-    @Entry var pageReveal: Double = 1
 }
 
 extension View {
