@@ -1,5 +1,9 @@
 # Dictate
 
+[![Download on the App Store](https://toolbox.marketingtools.apple.com/api/badges/download-on-the-app-store/black/en-us?size=250x83)](https://apps.apple.com/app/id6843225770)
+
+Free on the App Store, for iPhone on iOS 26 or later. US English only for now.
+
 
 
 https://github.com/user-attachments/assets/afdf50a8-eda5-468a-aa17-18ef1876584a
@@ -50,6 +54,8 @@ Measured on one person's dictations: 77 recordings (41 minutes) and 119 messages
 These are small samples from a single speaker. Treat them as a sanity check, not a benchmark.
 
 ## Building it
+
+To use Dictate, [get it from the App Store](https://apps.apple.com/app/id6843225770). The steps below are for building it yourself.
 
 You need a Mac with Xcode (built with 27.2; older versions untested), an iPhone on iOS 26 or later with Apple Intelligence turned on (for Apple's model), and an Apple ID. A free account works, but apps signed with it stop opening after 7 days and need Developer Mode on the phone.
 
