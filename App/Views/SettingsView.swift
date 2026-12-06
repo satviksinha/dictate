@@ -1,8 +1,34 @@
 import DictationCore
 import SwiftUI
 
+/// A screen that opens from Settings.
+enum SettingsPage: Hashable {
+    case dictionary
+    #if DEBUG
+        case compareModels
+    #endif
+}
+
+struct SettingsPageView: View {
+    let model: AppModel
+    let page: SettingsPage
+
+    var body: some View {
+        switch page {
+        case .dictionary: DictionaryView(model: model)
+        #if DEBUG
+            case .compareModels: EvalView(model: model)
+        #endif
+        }
+    }
+}
+
 struct SettingsView: View {
     let model: AppModel
+    /// The page that is open, however the screen is showing it.
+    @Binding var selection: SettingsPage?
+    /// On two pages, the page showing on the right. Nil on one page, where a page is pushed.
+    var highlighted: SettingsPage?
     @State private var confirmingClear = false
 
     var body: some View {
@@ -40,10 +66,8 @@ struct SettingsView: View {
             }
 
             Section {
-                NavigationLink {
-                    DictionaryView(model: model)
-                } label: {
-                    settingRow("character.book.closed", "Dictionary", value: "\(model.dictionary.entries.count) words")
+                pageLink(.dictionary) {
+                    settingRow("character.book.closed", "Dictionary", value: wordCount)
                 }
                 Button {
                     model.onboarding.open(at: .keyboardSetup)
@@ -59,9 +83,7 @@ struct SettingsView: View {
                 // Tools for choosing models and prompts. Debug builds only: not in TestFlight or
                 // the App Store.
                 Section {
-                    NavigationLink {
-                        EvalView(model: model)
-                    } label: {
+                    pageLink(.compareModels) {
                         settingRow("chart.bar.xaxis", "Compare models", value: nil)
                     }
                 } header: {
@@ -86,6 +108,7 @@ struct SettingsView: View {
         .scrollContentBackground(.hidden)
         .background(Theme.background)
         .toolbar(.hidden, for: .navigationBar)
+        .navigationDestination(for: SettingsPage.self) { SettingsPageView(model: model, page: $0) }
         // Room for the tab bar.
         .safeAreaPadding(.bottom, 80)
         .confirmationDialog(
@@ -111,6 +134,28 @@ struct SettingsView: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    /// A row that opens a page: pushed on one page, shown on the right-hand page on two, where
+    /// the row of the page that is showing is tinted.
+    @ViewBuilder private func pageLink(_ page: SettingsPage, @ViewBuilder label: () -> some View) -> some View {
+        if let highlighted {
+            Button {
+                selection = page
+            } label: {
+                label()
+            }
+            .foregroundStyle(Theme.text)
+            .listRowBackground(page == highlighted ? Theme.accent.opacity(0.14) : nil)
+            .accessibilityAddTraits(page == highlighted ? .isSelected : [])
+        } else {
+            NavigationLink(value: page) { label() }
+        }
+    }
+
+    private var wordCount: String {
+        let count = model.dictionary.entries.count
+        return count == 1 ? "1 word" : "\(count) words"
     }
 
     private func settingRow(_ symbol: String, _ title: String, value: String?) -> some View {

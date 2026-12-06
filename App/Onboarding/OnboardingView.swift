@@ -6,8 +6,12 @@ struct OnboardingView: View {
     let model: AppModel
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.pages) private var pages
 
     private var onboarding: OnboardingModel { model.onboarding }
+
+    /// The column's width on an unfolded iPhone: about what the closed one gives it.
+    private static let columnWidth: CGFloat = 400
 
     var body: some View {
         VStack(spacing: 0) {
@@ -34,6 +38,9 @@ struct OnboardingView: View {
         }
         .padding(.horizontal, 24)
         .padding(.bottom, 12)
+        // An unfolded iPhone keeps the one column, in the middle of the glass.
+        .frame(width: pages == nil ? nil : Self.columnWidth)
+        .frame(width: pages.map { CGFloat($0.leftFrame + $0.rightFrame) })
         .background(Theme.background.ignoresSafeArea())
         .animation(.snappy(duration: 0.32), value: onboarding.step)
         .onChange(of: scenePhase) { _, phase in
