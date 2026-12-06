@@ -21,8 +21,14 @@ struct RootView: View {
         .animation(.easeInOut(duration: 0.3), value: model.onboarding.isShowing)
         .tint(Theme.accentText)
         .onChange(of: scenePhase, initial: true) { _, phase in
-            if phase == .active { model.autoStartIfNeeded() }
-            if phase == .background { model.appDidEnterBackground() }
+            if phase == .active {
+                model.autoStartIfNeeded()
+                model.downloader.appBecameActive()
+            }
+            if phase == .background {
+                model.appDidEnterBackground()
+                model.downloader.appDidEnterBackground()
+            }
         }
         .onOpenURL { model.open($0) }
         #if DEBUG

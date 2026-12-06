@@ -128,13 +128,17 @@ struct SettingsView: View {
             case .notDownloaded:
                 Button("Download Qwen3.5 2B (about \(Settings.defaultOpenModelDownload))") { Task { await model.downloader.download() } }
             case .downloading(let fraction):
-                ProgressView(value: fraction) { Text("Downloading") }.tint(Theme.accent)
+                ProgressView(value: fraction) { Text("Downloading \(Int(fraction * 100))%") }.tint(Theme.accent)
+                Text("Keep Dictate open until it finishes. If you leave, it carries on when you come back.")
+                    .font(.footnote).foregroundStyle(Theme.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             case .ready:
                 Label("Qwen3.5 2B is on this iPhone", systemImage: "checkmark.circle.fill")
                     .font(.footnote)
                     .foregroundStyle(Theme.accentText)
             case .failed(let message):
                 Text(message).font(.footnote).foregroundStyle(Theme.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 Button("Try again") { Task { await model.downloader.download() } }
             }
         }

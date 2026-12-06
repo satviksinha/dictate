@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import UIKit
 
 /// Tracks whether the open model's weights are on the phone, and fetches them when asked.
 /// This download and iOS's own speech model download are the app's only network use.
@@ -28,22 +29,53 @@ final class ModelDownloader {
 
     var isReady: Bool { state == .ready }
 
+    /// True when the app went to the background during a download. iOS stops the download
+    /// there, so it is picked up again when the app comes back.
+    @ObservationIgnored private var interrupted = false
+
     /// Safe to call again after a failure; finished files are not fetched twice.
     func download() async {
         if case .downloading = state { return }
         state = .downloading(0)
-        do {
-            try await cleaner.load { fraction in
-                Task { @MainActor [weak self] in
-                    guard let self, case .downloading = self.state else { return }
-                    self.state = .downloading(fraction)
+        // A locked phone stops the download just as leaving the app does.
+        UIApplication.shared.isIdleTimerDisabled = true
+        defer { UIApplication.shared.isIdleTimerDisabled = false }
+        while true {
+            do {
+                try await cleaner.load { fraction in
+                    Task { @MainActor [weak self] in
+                        guard let self, case .downloading = self.state else { return }
+                        self.state = .downloading(fraction)
+                    }
                 }
+                interrupted = false
+                settings.downloadedModelID = settings.openModelID
+                state = .ready
+                return
+            } catch {
+                let away = UIApplication.shared.applicationState != .active
+                // Stopped by a trip out of the app, and the app is back: carry on once.
+                if interrupted, !away {
+                    interrupted = false
+                    continue
+                }
+                // Still away: `appBecameActive` picks it up.
+                if away { interrupted = true }
+                state = .failed("Couldn't get the model. Check Wi-Fi and free space, then try again.")
+                return
             }
-            settings.downloadedModelID = settings.openModelID
-            state = .ready
-        } catch {
-            state = .failed("Couldn't get the model. Check Wi-Fi and free space, then try again.")
         }
+    }
+
+    func appDidEnterBackground() {
+        if case .downloading = state { interrupted = true }
+    }
+
+    /// Picks up a download that stopped while the app was in the background.
+    func appBecameActive() {
+        guard interrupted, case .failed = state else { return }
+        interrupted = false
+        Task { await download() }
     }
 
     /// Loads the model into memory ahead of use. Does nothing unless the weights are downloaded.
