@@ -7,11 +7,17 @@ struct OnboardingView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    @Environment(\.pages) private var pages
+
     private var onboarding: OnboardingModel { model.onboarding }
 
     var body: some View {
-        VStack(spacing: 0) {
+        VStack(alignment: .leading, spacing: 0) {
+            // On two pages the bar keeps to the left one, above the heading.
             topBar
+                .padding(.horizontal, 24)
+                .frame(width: pages.map { CGFloat($0.left) })
+                .padding(.leading, pages.map { CGFloat($0.leftFrame - $0.left) } ?? 0)
             Group {
                 switch onboarding.step {
                 case .welcome: WelcomeStep(onboarding: onboarding)
@@ -32,7 +38,6 @@ struct OnboardingView: View {
                         insertion: .opacity.combined(with: .offset(x: 28)),
                         removal: .opacity.combined(with: .offset(x: -28))))
         }
-        .padding(.horizontal, 24)
         .padding(.bottom, 12)
         .background(Theme.background.ignoresSafeArea())
         .animation(.snappy(duration: 0.32), value: onboarding.step)
@@ -81,6 +86,61 @@ struct OnboardingView: View {
 }
 
 // MARK: Shared pieces
+
+/// A step's parts. On one page they stack: the heading, the thing itself, a note, the buttons.
+/// On an unfolded iPhone the heading keeps the left page and the rest takes the right, which
+/// comes out from the fold as the phone opens. The first and last screens put their mark on the
+/// left page instead.
+private struct StepPages<Lead: View, Stage: View, Note: View, Actions: View>: View {
+    var stageOnLeft = false
+    /// The stage sits right under the heading instead of in the middle of the room left over.
+    var stageAtTop = false
+    var gap: CGFloat?
+    @ViewBuilder var lead: Lead
+    @ViewBuilder var stage: Stage
+    @ViewBuilder var note: Note
+    @ViewBuilder var actions: Actions
+    @Environment(\.pages) private var pages
+    @Environment(\.pageReveal) private var pageReveal
+
+    var body: some View {
+        // One layout that changes shape, so folding the phone keeps what each step has on screen.
+        let layout =
+            pages == nil
+            ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(alignment: .top, spacing: 0))
+        layout {
+            VStack(spacing: 0) {
+                lead
+                if stageOnLeft {
+                    Spacer(minLength: gap)
+                    stage
+                    Spacer(minLength: gap)
+                }
+            }
+            .padding(.horizontal, 24)
+            .frame(width: pages.map { CGFloat($0.left) })
+            .frame(width: pages.map { CGFloat($0.leftFrame) }, alignment: .trailing)
+            .frame(maxHeight: pages == nil ? nil : .infinity, alignment: .top)
+            .background(Theme.background)
+            // Above the right page, which comes out from under the fold.
+            .zIndex(1)
+            VStack(spacing: 0) {
+                if !stageOnLeft {
+                    if !stageAtTop { Spacer(minLength: gap) }
+                    stage
+                    Spacer(minLength: gap)
+                }
+                note
+                actions
+            }
+            .padding(.horizontal, 24)
+            .frame(width: pages.map { CGFloat($0.right) })
+            .frame(width: pages.map { CGFloat($0.rightFrame) }, alignment: .leading)
+            .frame(maxHeight: pages == nil ? nil : .infinity, alignment: .bottom)
+            .comesOutFromTheFold(pages == nil ? 1 : pageReveal)
+        }
+    }
+}
 
 /// A step's heading in the serif, as on the home screen: plain words, then an orange italic
 /// phrase.
@@ -201,12 +261,12 @@ private struct WelcomeStep: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        VStack(spacing: 0) {
-            Spacer()
+        StepPages(stageOnLeft: true) {
+        } stage: {
             // The mark never moves: everything else arrives around it.
             BarsMark(height: 132, shown: bars)
             wordmark.padding(.top, 18)
-            Spacer()
+        } note: {
             VStack(spacing: 10) {
                 (Text("Your voice,\n").foregroundStyle(Theme.text)
                     + Text("typed.").italic().foregroundStyle(Theme.accentText))
@@ -222,6 +282,7 @@ private struct WelcomeStep: View {
             .opacity(rest ? 1 : 0)
             .offset(y: rest || reduceMotion ? 0 : 10)
             .padding(.bottom, 28)
+        } actions: {
             PrimaryButton(title: "Get started") { onboarding.advance() }
                 .opacity(rest ? 1 : 0)
         }
@@ -263,12 +324,12 @@ private struct WhatItDoesStep: View {
         raw: "um, so I'm I'm running like ten minutes late, uh start without me", cleaned: cleaned)
 
     var body: some View {
-        VStack(spacing: 0) {
+        StepPages {
             StepTitle(
                 title: "Say it the way",
                 accent: "you'd say it.",
                 detail: "Dictate keeps your words and drops the ums and the stumbles.")
-            Spacer()
+        } stage: {
             Card(label: dropped ? "What Dictate types" : "What you said") {
                 ZStack(alignment: .topLeading) {
                     // The words fall away first, then the tidied sentence takes their place.
@@ -278,11 +339,12 @@ private struct WhatItDoesStep: View {
                 .frame(minHeight: 120, alignment: .top)
                 .animation(.easeInOut(duration: 0.3), value: tidied)
             }
-            Spacer()
+        } note: {
             Label("Nothing you say leaves your phone.", systemImage: "lock.fill")
                 .font(.subheadline)
                 .foregroundStyle(Theme.secondary)
                 .padding(.bottom, 20)
+        } actions: {
             PrimaryButton(title: "Next") { onboarding.advance() }
         }
         .task {
@@ -307,9 +369,9 @@ private struct MicrophoneStep: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        VStack(spacing: 0) {
+        StepPages {
             StepTitle(title: "Dictate needs your", accent: "microphone.")
-            Spacer()
+        } stage: {
             ZStack {
                 Circle().stroke(Theme.accent.opacity(0.35), lineWidth: 2)
                     .frame(width: 132, height: 132)
@@ -323,13 +385,14 @@ private struct MicrophoneStep: View {
                 guard !reduceMotion else { return }
                 withAnimation(.easeOut(duration: 1.8).repeatForever(autoreverses: false)) { pulse = true }
             }
-            Spacer()
+        } note: {
             FactList(facts: [
                 ("iphone", "Apple's speech model turns your voice into text on this iPhone."),
                 ("icloud.slash", "The audio is never uploaded, and nothing is sent anywhere."),
                 ("clock.arrow.circlepath", "Recordings made in the app are deleted after 7 days."),
             ])
             .padding(.bottom, 20)
+        } actions: {
             if asked, !onboarding.microphoneGranted {
                 Text("The microphone is off for Dictate. Turn it on in Settings to carry on.")
                     .font(.subheadline)
@@ -363,11 +426,12 @@ private struct FirstDictationStep: View {
     private var session: DictationSession { model.session }
 
     var body: some View {
-        VStack(spacing: 0) {
+        StepPages {
             StepTitle(title: title.plain, accent: title.accent, detail: detail)
-            Spacer()
+        } stage: {
             content
-            Spacer()
+        } note: {
+        } actions: {
             control
         }
         .onChange(of: session.state) { _, state in
@@ -482,14 +546,14 @@ private struct KeyboardSetupStep: View {
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        VStack(spacing: 0) {
+        StepPages(gap: 16) {
             StepTitle(
                 title: added ? "Keyboard" : "Add the Dictate",
                 accent: added ? "added." : "keyboard.",
                 detail: added
                     ? "One more step: try it."
                     : "So you can dictate in WhatsApp, Messages and everywhere else. These steps stay with you in Settings.")
-            Spacer(minLength: 16)
+        } stage: {
             if added {
                 Image(systemName: "checkmark.circle.fill")
                     .font(.system(size: 84))
@@ -507,7 +571,8 @@ private struct KeyboardSetupStep: View {
                 ])
                 .padding(.top, 12)
             }
-            Spacer(minLength: 16)
+        } note: {
+        } actions: {
             if !added {
                 PrimaryButton(title: wentToSettings ? "Open Settings again" : "Open Settings") {
                     wentToSettings = true
@@ -546,7 +611,7 @@ private struct KeyboardPracticeStep: View {
     private var dictated: Bool { text.split(separator: " ").count >= 2 }
 
     var body: some View {
-        VStack(spacing: 0) {
+        StepPages(stageAtTop: true, gap: 12) {
             StepTitle(
                 title: dictated ? "You're" : "Now try the",
                 accent: dictated ? "dictating." : "keyboard.",
@@ -559,7 +624,9 @@ private struct KeyboardPracticeStep: View {
                     Text("Tap \(Image(systemName: "mic.fill")), say something, then \(Image(systemName: "checkmark"))")
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.top, 18)
+        } stage: {
             TextField("Your message appears here", text: $text, axis: .vertical)
                 .focused($focused)
                 .font(.title3)
@@ -576,7 +643,8 @@ private struct KeyboardPracticeStep: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.top, 10)
             }
-            Spacer(minLength: 12)
+        } note: {
+        } actions: {
             if dictated {
                 PrimaryButton(title: "Next") {
                     focused = false
@@ -614,9 +682,9 @@ private struct ModelStep: View {
     private var state: ModelDownloader.State { model.downloader.state }
 
     var body: some View {
-        VStack(spacing: 0) {
+        StepPages {
             StepTitle(title: "Get the better", accent: "cleanup model.")
-            Spacer()
+        } stage: {
             switch state {
             case .downloading, .ready, .failed:
                 Card(label: label) {
@@ -652,7 +720,8 @@ private struct ModelStep: View {
                     ),
                 ])
             }
-            Spacer()
+        } note: {
+        } actions: {
             switch state {
             case .notDownloaded, .failed:
                 PrimaryButton(title: "Download (\(Settings.defaultOpenModelDownload))", systemImage: "arrow.down.circle") {
@@ -680,10 +749,10 @@ private struct DoneStep: View {
     @State private var shown = false
 
     var body: some View {
-        VStack(spacing: 0) {
-            Spacer()
+        StepPages(stageOnLeft: true) {
+        } stage: {
             BarsMark(height: 110, shown: shown, swaying: true)
-            Spacer()
+        } note: {
             StepTitle(title: "You're", accent: "set.")
             VStack(spacing: 10) {
                 tip("button.programmable", "Put Start dictation on the Action Button to begin from anywhere.")
@@ -691,6 +760,7 @@ private struct DoneStep: View {
                 tip("character.book.closed", "Teach it names it gets wrong in Settings, Dictionary.")
             }
             .padding(.vertical, 20)
+        } actions: {
             PrimaryButton(title: "Start dictating") { onboarding.finish() }
         }
         .onAppear { shown = true }

@@ -14,13 +14,33 @@ struct RootView: View {
 
     var body: some View {
         ZStack {
-            if model.onboarding.isShowing {
-                OnboardingView(model: model)
-                    .transition(.opacity)
-            } else {
-                home
-                    .transition(.opacity)
+            // The reader only measures: its own size never depends on the pages inside it.
+            GeometryReader { proxy in
+                let insets = proxy.safeAreaInsets
+                Group {
+                    if model.onboarding.isShowing {
+                        OnboardingView(model: model)
+                            .transition(.opacity)
+                    } else {
+                        home
+                            .transition(.opacity)
+                    }
+                }
+                // Two pages meet at the middle of the glass, so they start at its edge and run
+                // under the status strip. Each keeps its own words clear of it.
+                .offset(x: split == nil ? 0 : -insets.leading)
+                .environment(\.pages, split)
+                .environment(\.pageReveal, reveal)
+                .onChange(of: [proxy.size.width, insets.leading, insets.trailing], initial: true) { old, new in
+                    let pages = PageSplit(
+                        width: proxy.size.width, leadingInset: insets.leading, trailingInset: insets.trailing)
+                    // Going from one page to two is the phone unfolding, not the app opening.
+                    if split == nil, pages != nil, old != new { hinge.screenUnfolded() }
+                    split = pages
+                }
             }
+            .background(Theme.background)
+            .background { HingeReader(hinge: hinge).frame(width: 0, height: 0) }
             // The welcome screen is its own opening, so the intro only plays on the home screen.
             if !startedInOnboarding { LaunchIntro() }
         }
@@ -50,36 +70,20 @@ struct RootView: View {
     /// One page on an ordinary screen. On an unfolded one, the feed keeps the left page and
     /// whatever is open, a dictation or the recorder, takes the right.
     private var home: some View {
-        // The reader only measures: its own size never depends on the pages inside it.
-        GeometryReader { proxy in
-            let insets = proxy.safeAreaInsets
-            pages
-                // Two pages meet at the middle of the glass, so they start at its edge and run
-                // under the status strip. Each keeps its own words clear of it.
-                .offset(x: split == nil ? 0 : -insets.leading)
-                .onChange(of: [proxy.size.width, insets.leading, insets.trailing], initial: true) { old, new in
-                    let pages = PageSplit(
-                        width: proxy.size.width, leadingInset: insets.leading, trailingInset: insets.trailing)
-                    // Going from one page to two is the phone unfolding, not the app opening.
-                    if split == nil, pages != nil, old != new { hinge.screenUnfolded() }
-                    split = pages
-                }
-        }
-        .background(Theme.background)
-        .background { HingeReader(hinge: hinge).frame(width: 0, height: 0) }
-        .sheet(isPresented: recorderSheetShown) {
-            RecordingSheet(model: model) { model.showsRecorder = false }
-                .presentationDetents([.large])
-                .presentationDragIndicator(.visible)
-                .presentationBackground(Theme.background)
-        }
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .active { model.onboarding.refresh() }
-        }
-        .onChange(of: selection) { _, _ in
-            // Choosing a dictation on the left page puts a finished recorder away.
-            if split != nil, !model.session.isBusy { model.showsRecorder = false }
-        }
+        pages
+            .sheet(isPresented: recorderSheetShown) {
+                RecordingSheet(model: model) { model.showsRecorder = false }
+                    .presentationDetents([.large])
+                    .presentationDragIndicator(.visible)
+                    .presentationBackground(Theme.background)
+            }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active { model.onboarding.refresh() }
+            }
+            .onChange(of: selection) { _, _ in
+                // Choosing a dictation on the left page puts a finished recorder away.
+                if split != nil, !model.session.isBusy { model.showsRecorder = false }
+            }
     }
 
     private var pages: some View {
@@ -103,9 +107,7 @@ struct RootView: View {
             if let split {
                 rightPage(split)
                     .frame(width: CGFloat(split.rightFrame), alignment: .leading)
-                    .opacity(reveal)
-                    .offset(x: (reveal - 1) * 56)
-                    .animation(.smooth(duration: 0.25), value: reveal)
+                    .comesOutFromTheFold(reveal)
             }
         }
     }

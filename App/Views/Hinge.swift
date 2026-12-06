@@ -1,3 +1,4 @@
+import DictationCore
 import Observation
 import SwiftUI
 import UIKit
@@ -50,4 +51,20 @@ struct HingeReader: UIViewRepresentable {
     }
 
     func updateUIView(_ view: UIView, context: Context) {}
+}
+
+extension EnvironmentValues {
+    /// The two pages of an unfolded iPhone. Nil on a screen that shows one.
+    @Entry var pages: PageSplit?
+    /// How far the right-hand page has come out from the fold, 0 to 1.
+    @Entry var pageReveal: Double = 1
+}
+
+extension View {
+    /// The right-hand page, coming out from under the fold as the phone unfolds.
+    func comesOutFromTheFold(_ reveal: Double) -> some View {
+        opacity(reveal)
+            .offset(x: (reveal - 1) * 56)
+            .animation(.smooth(duration: 0.25), value: reveal)
+    }
 }
