@@ -1,3 +1,4 @@
+import DictationCore
 import UIKit
 
 /// The typing keys: letters, numbers and symbols, drawn and touched by hand.
@@ -184,11 +185,10 @@ final class KeyPad: UIView {
 
     // MARK: Touch
 
-    /// The key nearest to a point: the row by height, then the closest key in it.
+    /// The key a touch belongs to: the row by height, then the key it is on or nearest to.
     private func key(at point: CGPoint) -> Placed? {
-        guard !rows.isEmpty else { return nil }
-        let row = rows.min { abs($0[0].frame.midY - point.y) < abs($1[0].frame.midY - point.y) }!
-        return row.min { abs($0.frame.midX - point.x) < abs($1.frame.midX - point.x) }
+        guard let hit = KeyHit.key(at: point, in: rows.map { $0.map(\.frame) }) else { return nil }
+        return rows[hit.row][hit.key]
     }
 
     private var isMovingCursor: Bool {
