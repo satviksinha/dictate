@@ -187,12 +187,34 @@ struct SetupCard: View {
             card(
                 title: "Finish setup", detail: "Add the Dictate keyboard to dictate in any app.", action: "Set it up"
             ) { model.onboarding.open(at: .keyboardSetup) }
-        } else if case .downloading(let fraction) = model.downloader.state {
-            card(title: "Downloading the model", detail: "\(Int(fraction * 100))%. Keep Dictate open until it finishes.")
-        } else if case .failed = model.downloader.state {
-            card(title: "Model download stopped", detail: "It picks up where it left off.", action: "Try again") {
-                Task { await model.downloader.download() }
+        } else if let (downloader, fraction) = downloading {
+            card(
+                title: "Downloading \(downloader.model.name)",
+                detail: "\(Int(fraction * 100))%. Keep Dictate open until it finishes.")
+        } else if let downloader = stopped {
+            card(
+                title: "\(downloader.model.name) download stopped", detail: "It picks up where it left off.",
+                action: "Try again"
+            ) {
+                Task { await downloader.download() }
             }
+        }
+    }
+
+    private var downloaders: [ModelDownloader] { OpenModel.allCases.map(model.downloader) }
+
+    /// The first model that is downloading, with how far it has got.
+    private var downloading: (ModelDownloader, Double)? {
+        for downloader in downloaders {
+            if case .downloading(let fraction) = downloader.state { return (downloader, fraction) }
+        }
+        return nil
+    }
+
+    /// The first model whose download failed.
+    private var stopped: ModelDownloader? {
+        downloaders.first {
+            if case .failed = $0.state { true } else { false }
         }
     }
 

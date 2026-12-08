@@ -160,7 +160,7 @@ struct DictationDetailView: View {
         if dictation.cleanerName == RuleCleanup.name {
             lines.append("Tidied without a model: repeats and slips removed")
         } else if let name = dictation.cleanerName {
-            let who = name.hasPrefix("mlx:") ? "Qwen3.5 2B" : (name == "apple" ? "Apple's model" : name)
+            let who = OpenModel.named(name)?.credit ?? (name == "apple" ? "Apple's model" : name)
             var line = "Tidied by \(who) on this iPhone"
             if let seconds = dictation.cleanupSeconds {
                 line += " in \(seconds.formatted(.number.precision(.fractionLength(1)))) s"

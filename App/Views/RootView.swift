@@ -50,11 +50,11 @@ struct RootView: View {
         .onChange(of: scenePhase, initial: true) { _, phase in
             if phase == .active {
                 model.autoStartIfNeeded()
-                model.downloader.appBecameActive()
+                model.downloaders.values.forEach { $0.appBecameActive() }
             }
             if phase == .background {
                 model.appDidEnterBackground()
-                model.downloader.appDidEnterBackground()
+                model.downloaders.values.forEach { $0.appDidEnterBackground() }
             }
         }
         .onOpenURL { model.open($0) }

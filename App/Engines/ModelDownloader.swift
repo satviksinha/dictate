@@ -2,8 +2,8 @@ import Foundation
 import Observation
 import UIKit
 
-/// Tracks whether the open model's weights are on the phone, and fetches them when asked.
-/// This download and iOS's own speech model download are the app's only network use.
+/// Tracks whether one open model's weights are on the phone, and fetches them when asked.
+/// These downloads and iOS's own speech model download are the app's only network use.
 @MainActor @Observable
 final class ModelDownloader {
     enum State: Equatable {
@@ -16,17 +16,20 @@ final class ModelDownloader {
     private(set) var state: State
     /// True after a removal that could not delete the files, until the next attempt.
     private(set) var removeFailed = false
+    let model: OpenModel
     @ObservationIgnored private let settings: Settings
     @ObservationIgnored let cleaner: MLXCleaner
 
-    init(settings: Settings) {
+    init(settings: Settings, model: OpenModel) {
         self.settings = settings
-        cleaner = MLXCleaner(modelID: settings.openModelID, revision: settings.openModelRevision)
+        self.model = model
+        cleaner = MLXCleaner(model)
         #if targetEnvironment(simulator)
-            // The simulator cannot run the model. This argument shows the downloaded state there.
-            state = ProcessInfo.processInfo.arguments.contains("-fakeModelReady") ? .ready : .notDownloaded
+            // The simulator cannot run a model. These arguments show the downloaded state there.
+            let argument = model == .qwen ? "-fakeModelReady" : "-fakeS1MiniReady"
+            state = ProcessInfo.processInfo.arguments.contains(argument) ? .ready : .notDownloaded
         #else
-            state = settings.downloadedModelID == settings.openModelID ? .ready : .notDownloaded
+            state = settings.downloadedModelIDs.contains(model.repoID) ? .ready : .notDownloaded
         #endif
     }
 
@@ -36,13 +39,18 @@ final class ModelDownloader {
     /// there, so it is picked up again when the app comes back.
     @ObservationIgnored private var interrupted = false
 
+    /// Downloads under way, over every model. A locked phone stops a download just as leaving
+    /// the app does, so the screen stays awake while there is one.
+    private static var downloads = 0 {
+        didSet { UIApplication.shared.isIdleTimerDisabled = downloads > 0 }
+    }
+
     /// Safe to call again after a failure; finished files are not fetched twice.
     func download() async {
         if case .downloading = state { return }
         state = .downloading(0)
-        // A locked phone stops the download just as leaving the app does.
-        UIApplication.shared.isIdleTimerDisabled = true
-        defer { UIApplication.shared.isIdleTimerDisabled = false }
+        Self.downloads += 1
+        defer { Self.downloads -= 1 }
         while true {
             do {
                 try await cleaner.load { fraction in
@@ -52,7 +60,7 @@ final class ModelDownloader {
                     }
                 }
                 interrupted = false
-                settings.downloadedModelID = settings.openModelID
+                settings.downloadedModelIDs.insert(model.repoID)
                 state = .ready
                 return
             } catch {
@@ -64,7 +72,7 @@ final class ModelDownloader {
                 }
                 // Still away: `appBecameActive` picks it up.
                 if away { interrupted = true }
-                state = .failed("Couldn't get the model. Check Wi-Fi and free space, then try again.")
+                state = .failed("Couldn't get \(model.name). Check Wi-Fi and free space, then try again.")
                 return
             }
         }
@@ -89,7 +97,7 @@ final class ModelDownloader {
         do {
             try await cleaner.load()
         } catch {
-            settings.downloadedModelID = nil
+            settings.downloadedModelIDs.remove(model.repoID)
             state = .notDownloaded
         }
     }
@@ -109,7 +117,7 @@ final class ModelDownloader {
             removeFailed = true
             return
         }
-        settings.downloadedModelID = nil
+        settings.downloadedModelIDs.remove(model.repoID)
         state = .notDownloaded
     }
 }

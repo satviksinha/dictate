@@ -22,9 +22,10 @@ The Dictate keyboard needs Full Access for two things: to use the microphone whe
 Dictate connects to the internet only to download the models it runs on the phone:
 
 - The optional Qwen3.5 2B cleanup model, about 1.7 GB, from Hugging Face (huggingface.co). This happens only when you tap Download in Settings. Like any download, Hugging Face's servers see your IP address. Their privacy policy is at https://huggingface.co/privacy.
+- The optional S1-mini by Superwhisper cleanup model, about 350 MB, also from Hugging Face and also only when you tap its Download in Settings.
 - Apple's speech model, which iOS downloads and manages itself.
 
-Nothing you say or type is part of either download.
+Nothing you say or type is part of any of these downloads.
 
 ## Microphone
 

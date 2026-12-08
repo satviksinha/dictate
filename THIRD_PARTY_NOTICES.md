@@ -51,3 +51,11 @@ The English model's data, as Hex acknowledges it (from Hex's `ios/docs/acknowled
 ## Unicode emoji data
 
 The emoji index (`Packages/TypingModel/Sources/TypingModel/Resources/emoji-index-en.txt`, built by Hex from Unicode's emoji-test.txt 18.0 and CLDR 49) is under the Unicode License v3; the full text is in `Packages/TypingModel/Sources/TypingModel/Resources/LICENSE-Unicode.txt`.
+
+## S1-mini by Superwhisper
+
+One of the two cleanup models Dictate can download is S1-mini by Superwhisper, https://huggingface.co/superwhisper/s1-mini, in the MLX 4-bit conversion at https://huggingface.co/mlx-community/S1-mini-MLX-4bit. The weights are not in this repository or in the app: the app fetches them from Hugging Face when you tap Download in Settings. The model is under the Apache License 2.0 with one additional term, quoted from its LICENSE file:
+
+> any use, distribution, or integration of this model, whether unmodified or as part of a derivative work or product, must continue to identify it by its original name, "S1-mini" by "Superwhisper", using that exact capitalization, regardless of any other name under which the model or a product incorporating it is marketed or distributed.
+
+S1-mini is fine-tuned from Qwen3-0.6B (Apache License 2.0).

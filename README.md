@@ -23,7 +23,7 @@ It started as a private alternative to cloud dictation apps such as Wispr Flow, 
   - **Your contact names and iOS text replacements.**
   - **Keys:** pop-ups, long-press accents, space-bar cursor, emoji with search.
   - **Rewrite with Apple's on-device model:** select text for Fix, Formal, Casual or Shorter. ↶ undoes it.
-- **Cleanup that keeps your words.** It removes um, uh and stutters, fixes punctuation, and lays out numbered lists, bullet lists, menu paths (Settings > Privacy > Microphone) and quotes. A checker compares every cleanup with what you said. If the model added, dropped or changed anything, its answer is thrown away and a set of plain rules tidies your words instead: they remove stutters and a number, time or day you took back ("at 7, actually no, 7:30"), and they cannot add a word. The same rules do the cleanup on iPhones with no model, such as an iPhone 15 without the Qwen download.
+- **Cleanup that keeps your words.** It removes um, uh and stutters, fixes punctuation, and lays out numbered lists, bullet lists, menu paths (Settings > Privacy > Microphone) and quotes. A checker compares every cleanup with what you said. If the model added, dropped or changed anything, its answer is thrown away and a set of plain rules tidies your words instead: they remove stutters and a number, time or day you took back ("at 7, actually no, 7:30"), and they cannot add a word. The same rules do the cleanup on iPhones with no model, such as an iPhone 15 without a downloaded model.
 - **Personal dictionary.** Names the transcriber gets wrong, with what it hears instead ("GitHub", heard as "get hub").
 - **History.** Every dictation is kept on the phone, grouped by day, with what the cleanup changed (recordings for 7 days).
 - **Developer tools (debug builds only).** Mark dictations that came out wrong as test cases and compare the cleanup models on them. TestFlight and App Store builds leave these out.
@@ -32,12 +32,14 @@ It started as a private alternative to cloud dictation apps such as Wispr Flow, 
 
 ```
 microphone ──▶ Apple SpeechAnalyzer ──▶ personal dictionary ──▶ cleanup model ──▶ checker ──▶ text
-               (on-device, English)                              Qwen3.5 2B (MLX)
+               (on-device, English)                              Qwen3.5 2B (MLX),
+                                                                 S1-mini by Superwhisper (MLX)
                                                                  or Apple's built-in model
 ```
 
 - **Transcription:** Apple's `SpeechTranscriber` (iOS 26), English only for now.
 - **Cleanup in the app:** [Qwen3.5 2B](https://huggingface.co/mlx-community/Qwen3.5-2B-4bit) in 4-bit, run on the phone's GPU with [MLX Swift](https://github.com/ml-explore/mlx-swift). It is a one-time 1.7 GB download, pinned to a fixed revision. Apple's built-in model is the fallback.
+- **A smaller model, if you prefer:** [S1-mini by Superwhisper](https://huggingface.co/mlx-community/S1-mini-MLX-4bit), a 0.6B model trained only to tidy dictation, also in 4-bit on MLX. It is a 350 MB download. It takes its own fixed prompt (`S1MiniPrompt`), not Dictate's rules and examples. Settings has both downloads, and either can be removed again. Only one of the two is held in memory at a time.
 - **Cleanup in the keyboard:** Apple's built-in model. iOS doesn't let a background app or a keyboard use the GPU, so the open model can't run there.
 - **How the keyboard records:** iOS doesn't let a keyboard record through the normal audio APIs. A web page may ask for the microphone, though, so the keyboard runs a hidden web view whose page captures the audio and passes it to Apple's speech model inside the keyboard. [Hex](https://github.com/anomalyco/hex)'s keyboard works the same way. iOS labels this microphone use "Unknown" in Control Center, because WebKit does the recording in its own process. The keyboard needs Allow Full Access for the microphone and for the folder it shares with the app (your dictionary and history).
 - **Fallback:** if recording inside the keyboard fails, the keyboard asks the app instead. The app listens in the background, records when the keyboard asks through the shared folder, and hands the transcript back.
@@ -48,6 +50,7 @@ Measured on one person's dictations: 77 recordings (41 minutes) and 119 messages
 
 - **Transcription:** Apple's on-device transcriber disagreed with Wispr Flow's raw transcript on about 6% of words, mostly names and spelling variants. Transcribing live gave the same result as transcribing the finished recording.
 - **Cleanup:** both models moved the transcript closer to Wispr Flow's cleaned text more often than further from it: Apple's model 19 closer and 1 further, Qwen3.5 2B 9 closer and 2 further. Most messages needed no change at all.
+- **S1-mini by Superwhisper:** on the same 119 messages, run on a Mac, 39 closer to Wispr Flow's text and 8 further. It changes more than the other two. It writes spoken numbers as digits ("line one hundred and sixty five" becomes "line 165") and settles corrections, and in a few messages it also changed the grammar or dropped a word ("were all of them" lost "were"). The checker threw away 2 of its 119 answers. It does not lay out numbered lists. On the Mac it took about 0.2 s a message, against 1.3 s for Qwen3.5 2B. It has not been timed on an iPhone yet.
 - **Formatting:** 16 of 17 test cases (numbered lists, bullets, menu paths, quotes, and plain messages that must stay plain) for both models.
 - **Speed on an iPhone 17:** about 1.9 s for Qwen3.5 2B to clean a 40 to 50-word message in the app. From the keyboard, which uses Apple's model, about 2.5 to 3 s from tapping ✓ to the clean text being typed. Most of the cleanup time goes on the model reading the same 1,400-token prompt on every message. Caching that prompt is the next thing to try.
 
