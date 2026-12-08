@@ -14,6 +14,8 @@ final class ModelDownloader {
     }
 
     private(set) var state: State
+    /// True after a removal that could not delete the files, until the next attempt.
+    private(set) var removeFailed = false
     @ObservationIgnored private let settings: Settings
     @ObservationIgnored let cleaner: MLXCleaner
 
@@ -21,7 +23,8 @@ final class ModelDownloader {
         self.settings = settings
         cleaner = MLXCleaner(modelID: settings.openModelID, revision: settings.openModelRevision)
         #if targetEnvironment(simulator)
-            state = .notDownloaded
+            // The simulator cannot run the model. This argument shows the downloaded state there.
+            state = ProcessInfo.processInfo.arguments.contains("-fakeModelReady") ? .ready : .notDownloaded
         #else
             state = settings.downloadedModelID == settings.openModelID ? .ready : .notDownloaded
         #endif
@@ -93,5 +96,20 @@ final class ModelDownloader {
 
     func unload() async {
         await cleaner.unload()
+    }
+
+    /// Deletes the downloaded model to free its storage. It can be downloaded again later.
+    /// If the files can't be deleted the model stays as it was.
+    func remove() async {
+        guard isReady else { return }
+        removeFailed = false
+        do {
+            try await cleaner.deleteFiles()
+        } catch {
+            removeFailed = true
+            return
+        }
+        settings.downloadedModelID = nil
+        state = .notDownloaded
     }
 }

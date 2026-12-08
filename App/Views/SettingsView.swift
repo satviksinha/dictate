@@ -30,6 +30,7 @@ struct SettingsView: View {
     /// On two pages, the page showing on the right. Nil on one page, where a page is pushed.
     var highlighted: SettingsPage?
     @State private var confirmingClear = false
+    @State private var confirmingRemoveModel = false
 
     var body: some View {
         @Bindable var settings = model.settings
@@ -117,6 +118,14 @@ struct SettingsView: View {
         ) {
             Button("Delete everything", role: .destructive) { model.clearHistory() }
         }
+        .confirmationDialog(
+            "Remove Qwen3.5 2B from this iPhone?", isPresented: $confirmingRemoveModel,
+            titleVisibility: .visible
+        ) {
+            Button("Remove model", role: .destructive) { Task { await model.downloader.remove() } }
+        } message: {
+            Text("This frees about \(Settings.defaultOpenModelDownload). You can download it again at any time.")
+        }
     }
 
     private func modelPill(_ title: String, _ choice: CleanerPreference, preference: Binding<CleanerPreference>) -> some View {
@@ -178,9 +187,20 @@ struct SettingsView: View {
                     .font(.footnote).foregroundStyle(Theme.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             case .ready:
-                Label("Qwen3.5 2B is on this iPhone", systemImage: "checkmark.circle.fill")
-                    .font(.footnote)
-                    .foregroundStyle(Theme.accentText)
+                HStack {
+                    Label("Qwen3.5 2B is on this iPhone", systemImage: "checkmark.circle.fill")
+                        .font(.footnote)
+                        .foregroundStyle(Theme.accentText)
+                    Spacer()
+                    Button("Remove") { confirmingRemoveModel = true }
+                        .font(.footnote)
+                        .foregroundStyle(Theme.secondary)
+                        .buttonStyle(.borderless)
+                }
+                if model.downloader.removeFailed {
+                    Text("Couldn't remove the model. Try again.")
+                        .font(.footnote).foregroundStyle(Theme.secondary)
+                }
             case .failed(let message):
                 Text(message).font(.footnote).foregroundStyle(Theme.secondary)
                     .fixedSize(horizontal: false, vertical: true)
