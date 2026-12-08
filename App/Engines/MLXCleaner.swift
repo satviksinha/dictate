@@ -28,6 +28,7 @@ final class MLXCleaner: Cleaner, @unchecked Sendable {
             throw CleanerError.unavailable
         }
         func unload() async {}
+        func deleteFiles() async throws {}
         func clean(_ raw: String, onPartial: @escaping @Sendable (String) -> Void) async throws -> String {
             throw CleanerError.unavailable
         }
@@ -55,6 +56,16 @@ final class MLXCleaner: Cleaner, @unchecked Sendable {
 
         func unload() async {
             await holder.unload()
+        }
+
+        /// Frees the model's memory and deletes its downloaded files, finished or partial.
+        /// Files iOS already purged count as deleted.
+        func deleteFiles() async throws {
+            await holder.unload()
+            guard let repo = Repo.ID(rawValue: modelID) else { return }
+            let folder = HubCache.default.repoDirectory(repo: repo, kind: .model)
+            guard FileManager.default.fileExists(atPath: folder.path) else { return }
+            try FileManager.default.removeItem(at: folder)
         }
 
         func clean(_ raw: String, onPartial: @escaping @Sendable (String) -> Void) async throws -> String {
