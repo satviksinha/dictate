@@ -23,10 +23,3 @@ final class AppleCleaner: Cleaner {
         return latest
     }
 }
-
-enum TokenBudget {
-    /// Enough room to repeat the transcript with punctuation, and not much more.
-    static func maxOutputTokens(for raw: String) -> Int {
-        TextStats.words(raw).count * 2 + 32
-    }
-}

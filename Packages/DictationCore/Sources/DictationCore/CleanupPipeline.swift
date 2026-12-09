@@ -142,7 +142,7 @@ public struct CleanupPipeline: Sendable {
 }
 
 /// Lets exactly one of two racers resume a continuation.
-private final class Race: @unchecked Sendable {
+final class Race: @unchecked Sendable {
     private let lock = NSLock()
     private var open = true
 

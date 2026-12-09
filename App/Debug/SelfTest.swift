@@ -28,19 +28,21 @@
             print("\(Date.now.formatted(date: .omitted, time: .standard)) [\(state)] \(message)")
         }
 
-        /// Cleans the sample with the open model over and over. Leaving the app meanwhile must
-        /// not crash it, and cleaning must work again on return.
-        private static func gpu(_ model: AppModel) async {
-            await model.downloader.prewarm()
-            log("model ready=\(model.downloader.isReady)")
+        /// Cleans the sample with an open model over and over. Leaving the app meanwhile must
+        /// not crash it, and cleaning must work again on return. Add -s1Mini to test that model.
+        private static func gpu(_ app: AppModel) async {
+            let s1Mini = ProcessInfo.processInfo.arguments.contains("-s1Mini")
+            let downloader = app.downloader(s1Mini ? .s1Mini : .qwen)
+            await downloader.prewarm()
+            log("\(downloader.model.name) ready=\(downloader.isReady)")
             for round in 1...40 {
                 let started = Date.now
                 do {
-                    let text = try await model.downloader.cleaner.clean(sample) { _ in }
+                    let text = try await downloader.cleaner.clean(sample) { _ in }
                     log("round \(round) ok \(String(format: "%.1f", Date.now.timeIntervalSince(started)))s words=\(TextStats.words(text).count)")
                 } catch {
                     log("round \(round) refused: \(error)")
-                    await model.downloader.prewarm()
+                    await downloader.prewarm()
                 }
                 try? await Task.sleep(for: .seconds(2))
             }

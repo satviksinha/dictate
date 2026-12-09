@@ -618,7 +618,8 @@ private struct KeyboardPracticeStep: View {
 private struct ModelStep: View {
     let model: AppModel
 
-    private var state: ModelDownloader.State { model.downloader.state }
+    private var downloader: ModelDownloader { model.downloader(.qwen) }
+    private var state: ModelDownloader.State { downloader.state }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -650,7 +651,7 @@ private struct ModelStep: View {
                             : "Qwen3.5 2B tidies text in the app: punctuation, lists and slips of the tongue."
                     ),
                     ("iphone", "It runs on this iPhone, so nothing you say leaves it."),
-                    ("arrow.down.circle", "One download, \(Settings.defaultOpenModelDownload). Wi-Fi recommended."),
+                    ("arrow.down.circle", "One download, \(OpenModel.qwen.downloadSize). Wi-Fi recommended."),
                     (
                         "keyboard",
                         AppleCleaner.isAvailable
@@ -662,8 +663,8 @@ private struct ModelStep: View {
             Spacer()
             switch state {
             case .notDownloaded, .failed:
-                PrimaryButton(title: "Download (\(Settings.defaultOpenModelDownload))", systemImage: "arrow.down.circle") {
-                    Task { await model.downloader.download() }
+                PrimaryButton(title: "Download (\(OpenModel.qwen.downloadSize))", systemImage: "arrow.down.circle") {
+                    Task { await downloader.download() }
                 }
                 QuietButton(title: "Later, in Settings") { model.onboarding.skip() }
             case .downloading, .ready:

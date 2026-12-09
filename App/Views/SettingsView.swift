@@ -31,6 +31,8 @@ struct SettingsView: View {
     var highlighted: SettingsPage?
     @State private var confirmingClear = false
     @State private var confirmingRemoveModel = false
+    /// The model the removal question is about.
+    @State private var modelToRemove = OpenModel.qwen
 
     var body: some View {
         @Bindable var settings = model.settings
@@ -48,16 +50,22 @@ struct SettingsView: View {
                     Text("Cleanup model").font(Theme.display(20)).foregroundStyle(Theme.text)
                     Text(
                         AppleCleaner.isAvailable
-                            ? "Both run on this iPhone. If the one you pick isn't ready, the other is used. The keyboard always uses Apple's."
-                            : "Qwen3.5 2B runs on this iPhone. Without it, plain rules take out ums, repeats and slips."
+                            ? "All three run on this iPhone. \(Self.openModelsSummary) If your pick isn't ready, another is used. The keyboard always uses Apple's."
+                            : "\(Self.openModelsSummary) Without either, plain rules take out ums, repeats and slips."
                     )
                     .font(.footnote)
                     .foregroundStyle(Theme.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: 8) {
-                        modelPill("Qwen3.5 2B", .openModel, preference: $settings.cleanerPreference)
+                        ForEach(OpenModel.allCases) { open in
+                            modelPill(open.name, open.preference, preference: $settings.cleanerPreference)
+                        }
                         modelPill("Apple", .apple, preference: $settings.cleanerPreference)
                     }
-                    modelRow
+                    // Only the chosen model's row: its download, its progress, or Remove.
+                    if let chosen = OpenModel.allCases.first(where: { $0.preference == settings.cleanerPreference }) {
+                        modelRow(chosen)
+                    }
                     if !AppleCleaner.isAvailable {
                         Text("Apple's model needs Apple Intelligence, which is off or not supported on this iPhone. The keyboard uses the plain rules instead.")
                             .font(.footnote).foregroundStyle(Theme.secondary)
@@ -119,14 +127,20 @@ struct SettingsView: View {
             Button("Delete everything", role: .destructive) { model.clearHistory() }
         }
         .confirmationDialog(
-            "Remove Qwen3.5 2B from this iPhone?", isPresented: $confirmingRemoveModel,
+            "Remove \(modelToRemove.name) from this iPhone?", isPresented: $confirmingRemoveModel,
             titleVisibility: .visible
         ) {
-            Button("Remove model", role: .destructive) { Task { await model.downloader.remove() } }
+            Button("Remove model", role: .destructive) {
+                Task { await model.downloader(modelToRemove).remove() }
+            }
         } message: {
-            Text("This frees about \(Settings.defaultOpenModelDownload). You can download it again at any time.")
+            Text("This frees about \(modelToRemove.downloadSize). You can download it again at any time.")
         }
     }
+
+    /// How the two downloadable models differ, from 119 real dictations (see the README).
+    private static let openModelsSummary =
+        "\(OpenModel.qwen.name) keeps closest to your words. \(OpenModel.s1Mini.credit) is smaller and quicker, and changes your wording more often."
 
     private func modelPill(_ title: String, _ choice: CleanerPreference, preference: Binding<CleanerPreference>) -> some View {
         let on = preference.wrappedValue == choice
@@ -176,36 +190,46 @@ struct SettingsView: View {
         }
     }
 
-    @ViewBuilder private var modelRow: some View {
+    /// One downloadable model: the offer to get it, its progress, or that it is here with Remove.
+    @ViewBuilder private func modelRow(_ open: OpenModel) -> some View {
+        let downloader = model.downloader(open)
         VStack(alignment: .leading, spacing: 6) {
-            switch model.downloader.state {
+            switch downloader.state {
             case .notDownloaded:
-                Button("Download Qwen3.5 2B (about \(Settings.defaultOpenModelDownload))") { Task { await model.downloader.download() } }
+                Button("Download \(open.name) (about \(open.downloadSize))") { Task { await downloader.download() } }
+                    .buttonStyle(.borderless)
             case .downloading(let fraction):
-                ProgressView(value: fraction) { Text("Downloading \(Int(fraction * 100))%") }.tint(Theme.accent)
+                ProgressView(value: fraction) { Text("Downloading \(open.name) \(Int(fraction * 100))%") }
+                    .tint(Theme.accent)
                 Text("Keep Dictate open until it finishes. If you leave, it carries on when you come back.")
                     .font(.footnote).foregroundStyle(Theme.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             case .ready:
                 HStack {
-                    Label("Qwen3.5 2B is on this iPhone", systemImage: "checkmark.circle.fill")
+                    Label("\(open.name) is on this iPhone", systemImage: "checkmark.circle.fill")
                         .font(.footnote)
                         .foregroundStyle(Theme.accentText)
                     Spacer()
-                    Button("Remove") { confirmingRemoveModel = true }
-                        .font(.footnote)
-                        .foregroundStyle(Theme.secondary)
-                        .buttonStyle(.borderless)
+                    Button("Remove") {
+                        modelToRemove = open
+                        confirmingRemoveModel = true
+                    }
+                    .font(.footnote)
+                    .foregroundStyle(Theme.secondary)
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("Remove \(open.name)")
                 }
-                if model.downloader.removeFailed {
-                    Text("Couldn't remove the model. Try again.")
+                if downloader.removeFailed {
+                    Text("Couldn't remove \(open.name). Try again.")
                         .font(.footnote).foregroundStyle(Theme.secondary)
                 }
             case .failed(let message):
                 Text(message).font(.footnote).foregroundStyle(Theme.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                Button("Try again") { Task { await model.downloader.download() } }
+                Button("Try again") { Task { await downloader.download() } }
+                    .buttonStyle(.borderless)
             }
         }
+        // Borderless buttons throughout: a tap anywhere on a form row presses a plain button in it.
     }
 }

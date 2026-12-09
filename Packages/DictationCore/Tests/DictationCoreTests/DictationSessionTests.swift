@@ -338,6 +338,30 @@ import Testing
         #expect(transcriber.transcribedFiles.isEmpty)
     }
 
+    @Test func retryLoadsTheChosenModelBeforeCleaning() async {
+        // Cleaning again can happen long after the model left memory: a fresh launch, a memory
+        // warning, or a different model picked in Settings.
+        let log = log
+        let session = makeSession(cleaner: loggingCleaner("Hello there."), prewarm: { log.add("prewarm") })
+        let stale = makeDictation(raw: "um hello there", cleaned: nil, status: .uncleaned)
+        _ = await session.retry(stale)
+        #expect(log.values.filter { $0 == "prewarm" || $0 == "clean" } == ["prewarm", "clean"])
+    }
+
+    @Test func retryDoesNotWaitForeverForTheModel() async {
+        let session = DictationSession(
+            transcriber: transcriber, store: store, cleaner: { [log] in
+                FakeCleaner { _, _ in
+                    log.add("clean")
+                    return "Hello there."
+                }
+            },
+            prewarm: { try? await Task.sleep(for: .seconds(60)) }, loadTimeout: .milliseconds(50))
+        let stale = makeDictation(raw: "um hello there", cleaned: nil, status: .uncleaned)
+        let retried = await session.retry(stale)
+        #expect(retried.cleanedText == "Hello there.")
+    }
+
     @Test func retryTranscribesFromAudioWhenRawEmpty() async {
         transcriber.fileTranscript = "um recovered words"
         let session = makeSession(cleaner: loggingCleaner("Recovered words."))

@@ -8,7 +8,8 @@ import UniformTypeIdentifiers
 @MainActor @Observable
 final class AppModel {
     let settings: Settings
-    let downloader: ModelDownloader
+    /// One per open model.
+    let downloaders: [OpenModel: ModelDownloader]
     let selector: CleanerSelector
     let session: DictationSession
     let dictionary: DictionaryModel
@@ -29,12 +30,14 @@ final class AppModel {
 
     init() {
         let settings = Settings()
-        let downloader = ModelDownloader(settings: settings)
-        let selector = CleanerSelector(settings: settings, downloader: downloader)
+        let downloaders = Dictionary(
+            uniqueKeysWithValues: OpenModel.allCases.map { ($0, ModelDownloader(settings: settings, model: $0)) })
+        let selector = CleanerSelector(settings: settings, downloaders: downloaders)
         self.settings = settings
-        self.downloader = downloader
+        self.downloaders = downloaders
         self.selector = selector
-        onboarding = OnboardingModel(downloader: downloader)
+        // Setup offers the larger model, as it did before there was a second one.
+        onboarding = OnboardingModel(downloader: downloaders[.qwen]!)
 
         let transcriber: any Transcriber
         var apple: AppleTranscriber?
@@ -97,7 +100,7 @@ final class AppModel {
         NotificationCenter.default.addObserver(
             forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main
         ) { _ in
-            Task { await downloader.unload() }
+            Task { for downloader in downloaders.values { await downloader.unload() } }
         }
 
         // The raw transcript is copied the moment recording stops, and replaced by the cleaned
@@ -139,6 +142,16 @@ final class AppModel {
         session.onFinished = { [weak self] dictation in
             self?.copy(dictation.bestText)
             self?.reload()
+        }
+    }
+
+    func downloader(_ model: OpenModel) -> ModelDownloader { downloaders[model]! }
+
+    /// Loads an open model before it is scored. Only one is in memory at a time, so each is
+    /// loaded as its turn comes.
+    func prepareForEval(_ cleaner: any Cleaner) async {
+        for downloader in downloaders.values where downloader.cleaner === (cleaner as AnyObject) {
+            await downloader.prewarm()
         }
     }
 

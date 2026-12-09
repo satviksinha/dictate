@@ -68,6 +68,7 @@ struct EvalView: View {
         let cleaners = model.evalCleaners()
         Task {
             for cleaner in cleaners {
+                await model.prepareForEval(cleaner)
                 let report = await runEval(cases: cases, cleaner: cleaner)
                 reports.append(report)
             }
