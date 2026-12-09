@@ -10,6 +10,9 @@
 //       Deletes the model's downloaded files, as Remove in Settings does.
 //   mlx-clean slot
 //       Loads both models in turn and prints which one is still in memory.
+//   mlx-clean switch
+//       Qwen3.5 2B is in memory and S1-mini is picked: shows that S1-mini cannot clean until it
+//       is loaded, which is why the app loads the picked model before every cleanup.
 //
 // Build with xcodebuild, not `swift build`, which leaves out MLX's Metal shaders:
 //   xcodebuild -scheme mlx-clean -destination 'platform=macOS' -derivedDataPath .build/xcode -skipMacroValidation build
@@ -54,8 +57,25 @@ if arguments == ["slot"] {
     exit(0)
 }
 
+if arguments == ["switch"] {
+    let qwen = MLXCleaner(.qwen)
+    let s1Mini = MLXCleaner(.s1Mini)
+    let said = "so um i need to like send the the report by uh friday no wait make that thursday"
+    try await load(qwen, .qwen)
+    do {
+        let text = try await s1Mini.clean(said) { _ in }
+        print("S1-mini before it is loaded: cleaned anyway: \(text)")
+    } catch {
+        print("S1-mini before it is loaded: \(error) (the app would use another cleaner)")
+    }
+    try await load(s1Mini, .s1Mini)
+    print("S1-mini once loaded: \(try await s1Mini.clean(said) { _ in })")
+    print("in memory: qwen=\(await qwen.isLoaded) s1Mini=\(await s1Mini.isLoaded)")
+    exit(0)
+}
+
 guard arguments.count >= 2, let model = OpenModel(rawValue: arguments[0]) else {
-    fail("usage: mlx-clean <qwen|s1Mini> run <out.jsonl> <input.jsonl>... | mlx-clean <qwen|s1Mini> remove | mlx-clean slot")
+    fail("usage: mlx-clean <qwen|s1Mini> run <out.jsonl> <input.jsonl>... | mlx-clean <qwen|s1Mini> remove | mlx-clean slot | mlx-clean switch")
 }
 let cleaner = MLXCleaner(model)
 

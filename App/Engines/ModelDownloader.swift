@@ -1,3 +1,4 @@
+import DictationCore
 import Foundation
 import Observation
 import UIKit
@@ -90,12 +91,16 @@ final class ModelDownloader {
     }
 
     /// Loads the model into memory ahead of use. Does nothing unless the weights are downloaded.
-    /// If loading fails (iOS can purge the weights when storage runs low), the model is marked as
-    /// not downloaded, so the other cleaner is used and Settings offers the download again.
+    /// If the files turn out to be gone (iOS can purge them when storage runs low), the model is
+    /// marked as not downloaded, so another cleaner is used and Settings offers the download again.
     func prewarm() async {
         guard isReady else { return }
         do {
             try await cleaner.load()
+        } catch is CleanerError {
+            // The GPU refused, usually because the app left the screen mid-load. The files are
+            // still there, so the model stays downloaded and loads with the next dictation.
+        } catch is CancellationError {
         } catch {
             settings.downloadedModelIDs.remove(model.repoID)
             state = .notDownloaded

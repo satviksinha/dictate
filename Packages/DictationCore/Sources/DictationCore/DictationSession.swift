@@ -29,6 +29,7 @@ public final class DictationSession {
     @ObservationIgnored private let cleaner: @Sendable () async -> (any Cleaner)?
     @ObservationIgnored private let fallbackCleaner: @Sendable () async -> (any Cleaner)?
     @ObservationIgnored private let prewarm: @Sendable () async -> Void
+    @ObservationIgnored private let loadTimeout: Duration
     @ObservationIgnored private let correct: @Sendable (String) -> String
     @ObservationIgnored private let now: @Sendable () -> Date
     @ObservationIgnored private var processing: Task<Void, Never>?
@@ -40,6 +41,8 @@ public final class DictationSession {
         cleaner: @escaping @Sendable () async -> (any Cleaner)?,
         fallbackCleaner: @escaping @Sendable () async -> (any Cleaner)? = { nil },
         prewarm: @escaping @Sendable () async -> Void = {},
+        /// The longest a second cleanup waits for the model to load.
+        loadTimeout: Duration = .seconds(20),
         /// Fixes the transcript before it is shown, saved or cleaned. The app applies the
         /// personal dictionary here.
         correct: @escaping @Sendable (String) -> String = { $0 },
@@ -50,6 +53,7 @@ public final class DictationSession {
         self.cleaner = cleaner
         self.fallbackCleaner = fallbackCleaner
         self.prewarm = prewarm
+        self.loadTimeout = loadTimeout
         self.correct = correct
         self.now = now
     }
@@ -193,6 +197,24 @@ public final class DictationSession {
         return dictation
     }
 
+    /// Loads the chosen model and waits for it, for at most `loadTimeout`. A load that takes
+    /// longer carries on by itself, and whichever cleaner is ready does this dictation.
+    private func loadModel() async {
+        let prewarm = prewarm
+        let timeout = loadTimeout
+        let race = Race()
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            Task {
+                await prewarm()
+                if race.close() { continuation.resume() }
+            }
+            Task {
+                try? await Task.sleep(for: timeout)
+                if race.close() { continuation.resume() }
+            }
+        }
+    }
+
     /// Cleans a saved dictation again. Transcribes from the audio first when there is no text.
     public func retry(_ original: Dictation) async -> Dictation {
         guard !isBusy else { return original }
@@ -211,6 +233,9 @@ public final class DictationSession {
             dictation.rawText = correct(text).trimmingCharacters(in: .whitespacesAndNewlines)
         }
         guard !dictation.rawText.isEmpty else { return dictation }
+        // A recording loads the chosen model while the person speaks. Here nobody is speaking,
+        // and the model may have left memory since, so it is loaded first.
+        await loadModel()
         dictation = await clean(dictation, since: now())
         try? store.save(dictation)
         return dictation
