@@ -62,7 +62,10 @@ struct SettingsView: View {
                         }
                         modelPill("Apple", .apple, preference: $settings.cleanerPreference)
                     }
-                    ForEach(OpenModel.allCases) { modelRow($0) }
+                    // Only the chosen model's row: its download, its progress, or Remove.
+                    if let chosen = OpenModel.allCases.first(where: { $0.preference == settings.cleanerPreference }) {
+                        modelRow(chosen)
+                    }
                     if !AppleCleaner.isAvailable {
                         Text("Apple's model needs Apple Intelligence, which is off or not supported on this iPhone. The keyboard uses the plain rules instead.")
                             .font(.footnote).foregroundStyle(Theme.secondary)
@@ -193,7 +196,7 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 6) {
             switch downloader.state {
             case .notDownloaded:
-                Button("Download \(open.name) (about \(open.downloadSize))") { model.download(open) }
+                Button("Download \(open.name) (about \(open.downloadSize))") { Task { await downloader.download() } }
                     .buttonStyle(.borderless)
             case .downloading(let fraction):
                 ProgressView(value: fraction) { Text("Downloading \(open.name) \(Int(fraction * 100))%") }
@@ -227,7 +230,6 @@ struct SettingsView: View {
                     .buttonStyle(.borderless)
             }
         }
-        // Borderless buttons throughout: a tap on a form row presses every plain button in it,
-        // which here would start both downloads.
+        // Borderless buttons throughout: a tap anywhere on a form row presses a plain button in it.
     }
 }

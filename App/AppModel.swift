@@ -147,13 +147,6 @@ final class AppModel {
 
     func downloader(_ model: OpenModel) -> ModelDownloader { downloaders[model]! }
 
-    /// Fetches a model from Settings and makes it the one that cleans: someone who asks for a
-    /// model wants it used.
-    func download(_ model: OpenModel) {
-        settings.cleanerPreference = model.preference
-        Task { await downloader(model).download() }
-    }
-
     /// Loads an open model before it is scored. Only one is in memory at a time, so each is
     /// loaded as its turn comes.
     func prepareForEval(_ cleaner: any Cleaner) async {
