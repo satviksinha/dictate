@@ -2,6 +2,13 @@
 
 [![Download on the App Store](https://toolbox.marketingtools.apple.com/api/badges/download-on-the-app-store/black/en-us?size=250x83)](https://apps.apple.com/app/id6843225770)
 
+<a href="https://www.producthunt.com/posts/dictate-on-device-dictation">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1364323&theme=dark">
+    <img src="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1364323&theme=light" alt="Dictate on Product Hunt" width="250" height="54">
+  </picture>
+</a>
+
 Free on the App Store, for iPhone on iOS 26 or later. US English only for now.
 
 
