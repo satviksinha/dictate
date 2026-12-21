@@ -10,6 +10,8 @@ enum Theme {
     static let background = adaptive(light: 0xF3F1EC, dark: 0x0B0C0E)
     /// Cards: white on Paper, #16181B on Ink.
     static let surface = adaptive(light: 0xFFFFFF, dark: 0x16181B)
+    /// The scribe's floor on a half-open iPhone Duo: a shade darker than Paper, or than Ink.
+    static let floor = adaptive(light: 0xE9E4DA, dark: 0x16181B)
     static let hairline = Color(uiColor: UIColor { traits in
         traits.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.07) : UIColor(white: 0.07, alpha: 0.08)
     })
