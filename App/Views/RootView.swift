@@ -13,6 +13,12 @@ struct RootView: View {
     /// Set while the screen is wide enough for two pages: an unfolded iPhone.
     @State private var split: PageSplit?
     @State private var hinge = Hinge()
+    /// The whole glass, safe area included.
+    @State private var glass = CGSize.zero
+    /// Set while the phone stands half open like a laptop, so the recorder is the scribe.
+    @State private var scribe = false
+    /// The dictation the scribe just wrote, folded up on the outer screen after the phone closes.
+    @State private var foldedNote: String?
 
     var body: some View {
         ZStack {
@@ -39,13 +45,42 @@ struct RootView: View {
                     if split == nil, pages != nil, old != new { hinge.screenUnfolded() }
                     split = pages
                 }
+                .onChange(of: [
+                    proxy.size.width + insets.leading + insets.trailing,
+                    proxy.size.height + insets.top + insets.bottom,
+                ], initial: true) { _, size in
+                    glass = CGSize(width: size[0], height: size[1])
+                    updateScribe()
+                }
             }
             .background(Theme.background)
             .background { HingeReader(hinge: hinge).frame(width: 0, height: 0) }
+            if scribe, model.showsRecorder, !model.onboarding.isShowing {
+                ScribeView(model: model, hingeAngle: hinge.angle) {
+                    if case .done = model.session.state { selection = nil }
+                    model.showsRecorder = false
+                }
+                .transition(.opacity)
+                // It covers the whole screen, so VoiceOver reads only the scribe.
+                .accessibilityElement(children: .contain)
+                .accessibilityAddTraits(.isModal)
+                .zIndex(2)
+            }
+            if let foldedNote {
+                FoldedNote(text: foldedNote) {
+                    withAnimation(.easeInOut(duration: 0.25)) { self.foldedNote = nil }
+                }
+                .transition(.opacity)
+                .accessibilityElement(children: .contain)
+                .accessibilityAddTraits(.isModal)
+                .zIndex(3)
+            }
             // The welcome screen is its own opening, so the intro only plays on the home screen.
             if !startedInOnboarding { LaunchIntro() }
         }
         .animation(.easeInOut(duration: 0.3), value: model.onboarding.isShowing)
+        .animation(.easeInOut(duration: 0.25), value: scribe && model.showsRecorder)
+        .onChange(of: hinge.angle) { _, _ in updateScribe() }
         .tint(Theme.accentText)
         .onChange(of: scenePhase, initial: true) { _, phase in
             if phase == .active {
@@ -173,11 +208,32 @@ struct RootView: View {
         Binding(get: { settingsSelection.map { [$0] } ?? [] }, set: { settingsSelection = $0.last })
     }
 
-    /// The recorder is a sheet on one page. On two it is the right-hand page.
+    /// The recorder is a sheet on one page. On two it is the right-hand page, and on a phone
+    /// stood half open like a laptop it is the scribe.
     private var recorderSheetShown: Binding<Bool> {
         Binding(
-            get: { model.showsRecorder && split == nil },
-            set: { if split == nil { model.showsRecorder = $0 } })
+            get: { model.showsRecorder && split == nil && !scribe },
+            set: { if split == nil, !scribe { model.showsRecorder = $0 } })
+    }
+
+    /// The scribe comes in when the phone is stood half open like a laptop and stays while it
+    /// closes, so the page can fold into a note on the outer screen. Opening the phone flat or
+    /// turning it into a book puts it away.
+    private func updateScribe() {
+        let degrees = hinge.angle.map { $0 * 180 / .pi }
+        if FoldPose.isLaptop(width: glass.width, height: glass.height, hingeAngle: hinge.angle) {
+            scribe = true
+        } else if glass.width < FoldPose.innerGlassWidth {
+            // The outer screen: the phone has just been closed.
+            if scribe, model.showsRecorder, case .done(let dictation) = model.session.state {
+                foldedNote = dictation.bestText
+                selection = nil
+                model.showsRecorder = false
+            }
+            scribe = false
+        } else if glass.width > glass.height || (degrees ?? 0) > 150 {
+            scribe = false
+        }
     }
 }
 
